@@ -5,6 +5,7 @@ import { file, folder } from '../../../src/db/schema/files';
 import { corpusUploadable } from '../fixtures/corpus';
 import type { TestDb } from '../fixtures/db';
 import { test } from '../fixtures/test';
+import { newAutomation } from '../utils/automations';
 import { clickUntil } from '../utils/hydration';
 import { cardOf, createFolderThroughSidebar, folderIdOf, openOwnFiles, uniquePrefix, uploadOwnFiles } from '../utils/own-files';
 
@@ -188,14 +189,7 @@ test('a Run whose step fails names the step and the reason', async ({ workerPage
   await createFolderThroughSidebar(workerPage, target);
   const folderId = await folderIdOf(db, target);
 
-  await workerPage.goto('/automations');
-  await clickUntil(
-    workerPage.getByRole('button', { name: 'New', exact: true }),
-    workerPage.getByRole('button', { name: /New automation/ }).first(),
-  );
-  const nameField = workerPage.getByRole('textbox', { name: 'Automation name' });
-  await expect(nameField).toHaveValue('New automation');
-  await nameField.fill(name);
+  await newAutomation(workerPage, name);
   await workerPage.getByRole('button', { name: 'Add step' }).click();
   await workerPage.getByRole('menuitem', { name: 'Only if…' }).click();
   await workerPage.getByRole('textbox', { name: 'Text to look for' }).fill(prefix);

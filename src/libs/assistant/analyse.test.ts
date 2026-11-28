@@ -49,4 +49,10 @@ describe('analysisFromReply', () => {
     expect(long.description).toBe('d');
     expect(long.text).toBe('Ünïcode TEXT');
   });
+
+  test('a title over the limit is cut at the last whole word', () => {
+    const words = `${'word '.repeat(15)}expression`;
+    const { title } = analysisFromReply(message('end_turn', JSON.stringify({ ...reply, title: words })));
+    expect(title).toBe('word '.repeat(15).trim());
+  });
 });

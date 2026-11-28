@@ -125,6 +125,9 @@ async function executeGraph(graph: FlowGraph, items: FlowItem[], ownerId: string
 
     if (node.type === 'trigger') {
       outputs.set(id, input);
+    } else if (input.length === 0) {
+      outputs.set(id, input);
+      logs.push({ nodeId: node.id, nodeType: node.type, status: 'skipped', message: 'No file reached this step.' });
     } else {
       try {
         const result = await executeNode(node, input, ownerId);

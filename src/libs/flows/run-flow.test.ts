@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, test } from 'bun:test';
 import { eq } from 'drizzle-orm';
+import type { FlowLog } from './run-flow';
 
 /**
  * The tag step against a real file row. A Run's items carry the tags read when
@@ -124,6 +125,44 @@ describe.skipIf(!hasDatabase)('tag step', () => {
 
     const [stored] = await db.select({ tags: file.tags }).from(file).where(eq(file.id, created.id));
     expect(stored?.tags).toBe('web-upload,harbour,marked');
+  });
+});
+
+describe.skipIf(!hasDatabase)('a step no file reached', () => {
+  test('is recorded as skipped instead of claiming it acted', async () => {
+    const created = await uploadFixture('dropped.png');
+    const automation = await createOwnedFlow(
+      {
+        name: 'dropped',
+        ownerId,
+        enabled: true,
+        triggerType: 'upload',
+        graph: {
+          nodes: [
+            { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, config: { triggerType: 'upload' } },
+            { id: 'c1', type: 'condition', position: { x: 0, y: 1 }, config: { field: 'title', contains: 'invoice' } },
+            { id: 't1', type: 'tag', position: { x: 0, y: 2 }, config: { tags: ['finance'] } },
+          ],
+          edges: [
+            { id: 'trigger-c1', from: 'trigger', to: 'c1' },
+            { id: 'c1-t1', from: 'c1', to: 't1' },
+          ],
+        },
+      },
+      ownerId,
+    );
+
+    await runFlow(
+      automation.id,
+      [{ fileId: created.id, title: created.title, contentType: 'image/png', assistantAllowed: false }],
+      'upload',
+    );
+
+    const [run] = await db.select({ logs: flowRun.logs }).from(flowRun).where(eq(flowRun.flowId, automation.id));
+    expect((run?.logs as FlowLog[]).map((entry) => [entry.nodeId, entry.status])).toEqual([
+      ['c1', 'success'],
+      ['t1', 'skipped'],
+    ]);
   });
 });
 

@@ -39,6 +39,14 @@ export function analysisRequest(model: string, input: { jpeg: Buffer; language: 
   return structuredRequest(model, ANALYSIS_FORMAT, [jpegBlock(input.jpeg), { type: 'text', text: analysisInstructions(input.language) }]);
 }
 
+/** Models overshoot the length they are asked for; the cut falls after the last whole word, or mid-word when there is none. */
+function limitTitle(title: string): string {
+  if (title.length <= ANALYSIS_TITLE_MAX) return title;
+  const cut = title.slice(0, ANALYSIS_TITLE_MAX + 1);
+  const lastSpace = cut.lastIndexOf(' ');
+  return (lastSpace > 0 ? cut.slice(0, lastSpace) : cut.slice(0, ANALYSIS_TITLE_MAX)).trim();
+}
+
 /** The reply's Analysis, held to the limits the prompt asks for. Throws unless the reply ended normally. */
 export function analysisFromReply(message: Anthropic.Message): AnalysisReply {
   const reply = ANALYSIS_FORMAT.parse(replyText(message, 'Analysis'));
@@ -51,7 +59,7 @@ export function analysisFromReply(message: Anthropic.Message): AnalysisReply {
     )
     .filter(Boolean);
   return {
-    title: reply.title.trim().slice(0, ANALYSIS_TITLE_MAX).trim(),
+    title: limitTitle(reply.title.trim()),
     keywords: [...new Set(keywords)].slice(0, ANALYSIS_KEYWORDS_MAX),
     description: reply.description.trim(),
     text: reply.text.trim(),

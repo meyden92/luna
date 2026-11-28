@@ -12,11 +12,13 @@ export type FlowItem = {
   tags?: string | null;
 };
 
-type FlowLog = {
+/** One step's entry in a Run's log. `answers` is what an Assistant step recorded per file; nothing writes it yet. */
+export type FlowLog = {
   nodeId: string;
   nodeType: string;
   status: 'success' | 'skipped' | 'failed';
   message: string;
+  answers?: { fileId: string; title: string; answer: string; reason: string }[];
 };
 
 export async function dispatchFlowTrigger(triggerType: string, ownerId: string, items: FlowItem[], tokenFlowId?: string | null) {
@@ -105,9 +107,20 @@ async function executeGraph(graph: FlowGraph, items: FlowItem[], ownerId: string
     if (node.type === 'trigger') {
       outputs.set(id, input);
     } else {
-      const result = await executeNode(node, input, ownerId);
-      outputs.set(id, result.items);
-      logs.push(result.log);
+      try {
+        const result = await executeNode(node, input, ownerId);
+        outputs.set(id, result.items);
+        logs.push(result.log);
+      } catch (error) {
+        // The step's own entry is what tells the User where the Run stopped and why.
+        logs.push({
+          nodeId: node.id,
+          nodeType: node.type,
+          status: 'failed',
+          message: error instanceof Error ? error.message : 'Step failed',
+        });
+        throw error;
+      }
     }
 
     for (const next of outgoing.get(id) ?? []) {
@@ -178,12 +191,7 @@ async function executeNode(node: FlowNode, items: FlowItem[], ownerId: string): 
 
   if (node.type === 'route-folder') {
     const folder = await getOwnedFolder(node.config.folderId, ownerId);
-    if (!folder) {
-      return {
-        items,
-        log: { nodeId: node.id, nodeType: node.type, status: 'skipped', message: 'Target folder not found for this account.' },
-      };
-    }
+    if (!folder) throw new Error('Target folder not found for this account.');
     await moveFilesToFolder({ ids: itemFileIds(items), ownerId, folderId: folder.id }, ownerId);
     return { items, log: { nodeId: node.id, nodeType: node.type, status: 'success', message: 'Moved matching files.' } };
   }

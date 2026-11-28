@@ -190,6 +190,7 @@ function AutomationsPage() {
         // open delete dialog, and the cards' entry animation.
         <AutomationDetail
           key={active.id}
+          id={active.id}
           name={active.name}
           enabled={active.enabled}
           flow={activeFlow}

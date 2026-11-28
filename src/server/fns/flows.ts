@@ -1,7 +1,15 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
-import { createOwnedFlow, deactivateOwnedFlow, listOwnedFlows, updateOwnedFlow } from '@/db/queries/flows';
+import {
+  createOwnedFlow,
+  deactivateOwnedFlow,
+  getOwnedFlow,
+  listFlowRuns as queryFlowRuns,
+  listOwnedFlows,
+  updateOwnedFlow,
+} from '@/db/queries/flows';
 import type { JsonValue } from '@/db/schema/json';
+import type { FlowLog } from '@/libs/flows/run-flow';
 import { createFlowSchema, type FlowGraph, updateFlowSchema } from '@/schemas/flow-schema';
 import { userIdFromCtx } from '@/server/middleware/context-helpers';
 import { appMiddleware } from '@/server/server-fn';
@@ -58,4 +66,15 @@ export const deleteFlow = createServerFn({ method: 'POST' })
     const retired = await deactivateOwnedFlow({ id: data.id, ownerId: userId }, userId);
     if (!retired) throw new Error('Flow not found');
     return { success: true };
+  });
+
+export const listFlowRuns = createServerFn({ method: 'GET' })
+  .middleware(appMiddleware({ auth: 'user' }))
+  .validator(flowIdSchema)
+  .handler(async ({ data, context }) => {
+    const userId = userIdFromCtx(context);
+    if (!(await getOwnedFlow(data.id, userId))) throw new Error('Flow not found');
+    const runs = await queryFlowRuns(userId, data.id);
+    // `logs` is jsonb; the executor is the only writer and writes `FlowLog[]`.
+    return runs.map((run) => ({ ...run, logs: (run.logs ?? []) as unknown as FlowLog[] }));
   });

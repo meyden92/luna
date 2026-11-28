@@ -49,6 +49,7 @@ import {
 } from '@/libs/flows/linear-flow';
 import { startViewTransition } from '@/libs/view-transition';
 import styles from './AutomationDetail.module.css';
+import { AutomationRuns } from './AutomationRuns';
 import { StepCard } from './StepCard';
 import { type FolderOption, StepFields, TriggerField } from './StepFields';
 
@@ -81,6 +82,7 @@ const STEP_MENU: { group: string; items: { type: StepType; label: string }[] }[]
 ];
 
 type AutomationDetailProps = {
+  id: string;
   name: string;
   enabled: boolean;
   flow: LinearFlow;
@@ -98,6 +100,7 @@ type AutomationDetailProps = {
  * whose glow travels while the automation is on and stands still while paused.
  */
 function AutomationDetail({
+  id,
   name,
   enabled,
   flow,
@@ -274,6 +277,8 @@ function AutomationDetail({
 
           {incomplete ? <p className={styles.incomplete}>{incomplete}</p> : null}
         </div>
+
+        <AutomationRuns flowId={id} />
       </div>
 
       <AlertDialog

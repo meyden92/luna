@@ -1,6 +1,15 @@
 import { describe, expect, test } from 'bun:test';
 import { flowGraphSchema } from '@/schemas/flow-schema';
-import { asTriggerType, createStep, type LinearFlow, orderSteps, summarizeFlow, toFlowGraph, toLinearFlow } from './linear-flow';
+import {
+  asTriggerType,
+  createStep,
+  incompleteReason,
+  type LinearFlow,
+  orderSteps,
+  summarizeFlow,
+  toFlowGraph,
+  toLinearFlow,
+} from './linear-flow';
 
 /**
  * The automations screen draws a straight chain, but `flow-schema.ts` stores a
@@ -68,6 +77,47 @@ describe('chain storage', () => {
       'route-folder',
       'tag',
     ]);
+  });
+});
+
+describe('Question step', () => {
+  const asked: LinearFlow = {
+    trigger: 'upload',
+    steps: [
+      { id: 't1', type: 'tag', position: { x: 0, y: 0 }, config: { tags: ['invoice'] } },
+      { id: 'q1', type: 'question', position: { x: 0, y: 0 }, config: { question: 'Is this an invoice?' } },
+      { id: 'c1', type: 'condition', position: { x: 0, y: 0 }, config: { field: 'contentType', contains: 'image' } },
+    ],
+  };
+
+  test('runs after "Only if" steps and before actions', () => {
+    expect(orderSteps(asked.steps).map((step) => step.id)).toEqual(['c1', 'q1', 't1']);
+    expect(toFlowGraph(asked).nodes.map((node) => node.id)).toEqual(['trigger', 'c1', 'q1', 't1']);
+  });
+
+  test('keeps its question through the stored graph', () => {
+    const graph = flowGraphSchema.parse(toFlowGraph(asked));
+
+    expect(toLinearFlow(graph, 'upload').steps.find((step) => step.id === 'q1')?.config).toEqual({ question: 'Is this an invoice?' });
+  });
+
+  test('a blank Question is read back as a draft but cannot be stored', () => {
+    const draft: LinearFlow = { trigger: 'upload', steps: [createStep('question')] };
+
+    expect(toLinearFlow(toFlowGraph(draft), 'upload').steps.map((step) => step.type)).toEqual(['question']);
+    expect(flowGraphSchema.safeParse(toFlowGraph(draft)).success).toBe(false);
+    expect(incompleteReason({ name: 'Invoices', steps: draft.steps })).toContain('“Question”');
+    expect(incompleteReason({ name: 'Invoices', steps: asked.steps })).toBeNull();
+  });
+
+  test('reads in the sentence summary', () => {
+    const { parts, tail } = summarizeFlow(asked, folderName);
+    const sentence = parts.map((part) => `${part.lead}**${part.value}**`).join('') + tail;
+
+    expect(sentence).toBe(
+      'When **a file is uploaded**, if its file type contains **“image”**, if the Assistant answers yes to **“Is this an invoice?”**, tag it **invoice**, done.',
+    );
+    expect(summarizeFlow({ trigger: 'upload', steps: [createStep('question')] }, folderName).parts[1]?.value).toBe('“…”');
   });
 });
 

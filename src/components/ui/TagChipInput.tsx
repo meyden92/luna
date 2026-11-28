@@ -16,7 +16,7 @@ type TagChipInputProps = {
  * commits whatever is half-typed so a tag is never lost by clicking away.
  *
  * Tags are lowercased and de-duplicated here because that is how the runner
- * stores them (`mergeTags` in src/libs/flows/run-flow.ts).
+ * stores them (`mergeTags` in src/libs/file-tags.ts).
  */
 function TagChipInput({ tags, onChange, max }: TagChipInputProps) {
   const [draft, setDraft] = useState('');

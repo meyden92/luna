@@ -1,8 +1,11 @@
-import { listOwnedActiveFiles, moveFilesToFolder, updateOwnedFile } from '@/db/queries/files';
+import { addOwnedFileTags, getOwnedFile, listOwnedActiveFiles, moveFilesToFolder, updateOwnedFile } from '@/db/queries/files';
 import { completeFlowRun, createFlowRun, getFlow, listTriggerableFlows } from '@/db/queries/flows';
 import { getOwnedFolder } from '@/db/queries/folders';
 import type { JsonValue } from '@/db/schema/json';
-import { mergeTags } from '@/libs/file-tags';
+import { analysisImage } from '@/libs/assistant/analysis-image';
+import { answerFromReply, askRequest } from '@/libs/assistant/ask';
+import { AssistantCapReachedError, withAssistantSpend } from '@/libs/assistant/config';
+import { isAssistantImage } from '@/libs/assistant/may-send';
 import { fileS3Key, setObjectPrivacy } from '@/libs/S3Helper';
 import { type FlowGraph, type FlowNode, flowGraphSchema } from '@/schemas/flow-schema';
 
@@ -11,9 +14,11 @@ export type FlowItem = {
   title?: string | null;
   contentType?: string | null;
   tags?: string | null;
+  /** Whether the file may be sent to the Assistant (ADR 0013), decided when the trigger fires. */
+  assistantAllowed: boolean;
 };
 
-/** One step's entry in a Run's log. `answers` is what an Assistant step recorded per file; nothing writes it yet. */
+/** One step's entry in a Run's log. `answers` is what a Question step recorded per file. */
 export type FlowLog = {
   nodeId: string;
   nodeType: string;
@@ -36,12 +41,15 @@ export async function runFlow(flowId: string, items: FlowItem[], triggeredBy = '
   if (!flow) throw new Error('Flow not found');
 
   const graph = flowGraphSchema.parse(flow.graph) as FlowGraph;
-  const run = await createFlowRun({ flowId, ownerId: flow.ownerId, triggeredBy, items: asJson(items) });
+  // The Assistant can look at images only, so an Automation with a Question applies to nothing else.
+  const applies = graph.nodes.some((node) => node.type === 'question') ? items.filter((item) => isAssistantImage(item.contentType)) : items;
+  if (applies.length === 0) return;
+  const run = await createFlowRun({ flowId, ownerId: flow.ownerId, triggeredBy, items: asJson(applies) });
 
   const startedAt = Date.now();
   const logs: FlowLog[] = [];
   try {
-    await executeGraph(graph, items, flow.ownerId, logs);
+    await executeGraph(graph, applies, flow.ownerId, logs);
     await completeFlowRun({ id: run.id, status: 'success', duration: Date.now() - startedAt, logs: asJson(logs) });
   } catch (error) {
     await completeFlowRun({
@@ -166,9 +174,8 @@ async function executeNode(node: FlowNode, items: FlowItem[], ownerId: string): 
   if (node.type === 'tag') {
     for (const item of items) {
       if (!item.fileId) continue;
-      const merged = mergeTags(item.tags, node.config.tags);
-      await updateOwnedFile({ id: item.fileId, ownerId, values: { tags: merged } }, ownerId);
-      item.tags = merged;
+      const merged = await addOwnedFileTags({ id: item.fileId, ownerId, tags: node.config.tags }, ownerId);
+      if (merged !== undefined) item.tags = merged;
     }
     return {
       items,
@@ -209,5 +216,48 @@ async function executeNode(node: FlowNode, items: FlowItem[], ownerId: string): 
     };
   }
 
+  if (node.type === 'question') {
+    const kept: FlowItem[] = [];
+    const answers: NonNullable<FlowLog['answers']> = [];
+    for (const item of items) {
+      if (!item.fileId) continue;
+      const file = await getOwnedFile(item.fileId, ownerId);
+      if (!file || file.isDeleted) continue;
+      if (!item.assistantAllowed) {
+        throw new Error(
+          `“${file.title}” may not be sent to the Assistant: analysis is switched off, its Token excludes it, or it was private at upload.`,
+        );
+      }
+      const answer = await askAbout(file, node.config.question, ownerId);
+      answers.push({ fileId: file.id, title: file.title, answer: answer.answer ? 'yes' : 'no', reason: answer.reason });
+      if (answer.answer) kept.push(item);
+    }
+    return {
+      items: kept,
+      log: {
+        nodeId: node.id,
+        nodeType: node.type,
+        status: 'success',
+        message: `${kept.length}/${answers.length} file(s) got a yes.`,
+        answers,
+      },
+    };
+  }
+
   return { items, log: { nodeId: node.id, nodeType: node.type, status: 'skipped', message: 'No action for node.' } };
+}
+
+/** Puts a Question to one image. Throws with the Spending cap's own message, or saying the Assistant gave no answer. */
+async function askAbout(file: { ownerId: string; url: string; title: string }, question: string, ownerId: string) {
+  const jpeg = await analysisImage(file);
+  try {
+    const message = await withAssistantSpend('question', ownerId, (client, model, metadata) =>
+      client.messages.create({ ...askRequest(model, { jpeg, question }), metadata }),
+    );
+    return answerFromReply(message);
+  } catch (error) {
+    if (error instanceof AssistantCapReachedError) throw error;
+    console.error(`[Assistant] Question about “${file.title}” failed:`, error);
+    throw new Error(`The Assistant gave no answer for “${file.title}”.`);
+  }
 }

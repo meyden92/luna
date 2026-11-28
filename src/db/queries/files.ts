@@ -1,5 +1,6 @@
 import type { SQL } from 'drizzle-orm';
 import { and, asc, count, desc, eq, exists, gte, ilike, inArray, isNull, lte, not, or, sql, sum } from 'drizzle-orm';
+import { mergeTags } from '@/libs/file-tags';
 import { type AuditHandle, updatedPairs, writeAuditLog, writeAuditLogs } from '../audit';
 import { db, type Tx } from '../client';
 import { file, fileAnalysis, fileMetadata, folder } from '../schema/files';
@@ -307,6 +308,27 @@ export async function updateOwnedFile(
 
   if (after) await writeAuditLog(handle, { model: 'File', action: 'update', before, after, userId });
   return after;
+}
+
+/**
+ * Adds `tags` to a file's current tags through the audited update. The row
+ * stays locked from reading its tags to writing them, the same way an Analysis
+ * is saved, so tags written meanwhile (the Assistant's keywords, say) are kept
+ * rather than overwritten. Returns the merged tags, or undefined when the file
+ * is not the owner's.
+ */
+export async function addOwnedFileTags({ id, ownerId, tags }: { id: string; ownerId: string; tags: string[] }, userId: string | null) {
+  return db.transaction(async (tx) => {
+    const [current] = await tx
+      .select({ tags: file.tags })
+      .from(file)
+      .where(and(eq(file.id, id), eq(file.ownerId, ownerId)))
+      .for('update');
+    if (!current) return undefined;
+    const merged = mergeTags(current.tags, tags);
+    await updateOwnedFile({ id, ownerId, values: { tags: merged } }, userId, tx);
+    return merged;
+  });
 }
 
 /**

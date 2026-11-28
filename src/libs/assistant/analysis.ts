@@ -7,7 +7,7 @@ import type { Locale } from '@/libs/locales';
 import { analysisFromReply, analysisRequest } from './analyse';
 import { analysisImage } from './analysis-image';
 import { isAssistantEnabled, withAssistantSpend } from './config';
-import { assistantMaySend } from './may-send';
+import { assistantMaySend, isAssistantImage } from './may-send';
 
 /**
  * Analysis of uploaded images, run in the background of this process. Nothing
@@ -53,36 +53,57 @@ async function analyseFile(fileId: string, ownerId: string, language: Locale): P
       originalName: current.originalName,
       analysis: { description: analysis.description, text: analysis.text },
     });
-    void dispatchFlowTrigger('analysed', ownerId, [{ fileId, title: current.title, contentType: current.contentType, tags: current.tags }]);
+    // Only an image that was allowed is ever analysed, so its Questions may be asked.
+    void dispatchFlowTrigger('analysed', ownerId, [
+      { fileId, title: current.title, contentType: current.contentType, tags: current.tags, assistantAllowed: true },
+    ]);
   } catch (error) {
     console.error(`[Assistant] Analysis of file ${fileId} failed:`, error);
   }
 }
 
 /**
- * Queues the Analysis of a file that has just been stored and passed
- * moderation, when it is an image and may be sent. Never throws.
+ * Whether a new upload may be sent to the Assistant, for its Analysis and for
+ * the Questions of the Automations it starts. False when the User's choice
+ * cannot be read. Never throws.
  */
-export async function queueUploadAnalysis(upload: {
-  fileId: string;
+export async function uploadAssistantAllowed(upload: {
   ownerId: string;
-  contentType: string;
   /** True for uploads that came without a Token. */
   tokenAllows: boolean;
   privateAtUpload: boolean;
-}): Promise<void> {
+}): Promise<boolean> {
   try {
-    if (!upload.contentType.startsWith('image/')) return;
-    if (!(await isAssistantEnabled())) return;
     const choice = await getUserAssistantChoice(upload.ownerId);
-    if (!choice) return;
-    const maySend = assistantMaySend({
+    if (!choice) return false;
+    return assistantMaySend({
       userSwitch: choice.enabled,
       tokenAllows: upload.tokenAllows,
       privateAtUpload: upload.privateAtUpload,
       explicit: false,
     });
-    if (!maySend) return;
+  } catch (error) {
+    console.error(`[Assistant] Could not read the Assistant choice of User ${upload.ownerId}:`, error);
+    return false;
+  }
+}
+
+/**
+ * Queues the Analysis of a file that has just been stored and passed
+ * moderation, when it is an image and `uploadAssistantAllowed` allowed it.
+ * Never throws.
+ */
+export async function queueUploadAnalysis(upload: {
+  fileId: string;
+  ownerId: string;
+  contentType: string;
+  assistantAllowed: boolean;
+}): Promise<void> {
+  try {
+    if (!upload.assistantAllowed || !isAssistantImage(upload.contentType)) return;
+    if (!(await isAssistantEnabled())) return;
+    const choice = await getUserAssistantChoice(upload.ownerId);
+    if (!choice) return;
     waiting.push(() => analyseFile(upload.fileId, upload.ownerId, choice.language));
     drain();
   } catch (error) {

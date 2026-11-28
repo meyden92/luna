@@ -7,7 +7,7 @@ import { getOwnedFolder } from '@/db/queries/folders';
 import { createUploadedFile, releaseUploadedFile } from '@/db/queries/uploads';
 import type { JsonValue } from '@/db/schema/json';
 import { checkScopedRateLimit, retryAfterSeconds } from '@/libs/api/rate-limit';
-import { queueUploadAnalysis } from '@/libs/assistant/analysis';
+import { queueUploadAnalysis, uploadAssistantAllowed } from '@/libs/assistant/analysis';
 import { dispatchFlowTrigger } from '@/libs/flows/run-flow';
 import { inspectMetadata } from '@/libs/metadata-scrubber';
 import { checkModerationGate, createModerationCase } from '@/libs/moderation/hash-gate';
@@ -191,16 +191,11 @@ async function handle(request: Request): Promise<Response> {
     return json({ error: 'Upload rejected by moderation policy', code: 'MODERATION_REJECTED' }, 403);
   }
 
+  const assistantAllowed = await uploadAssistantAllowed({ ownerId: userId, tokenAllows: true, privateAtUpload: requestedPrivate });
   void dispatchFlowTrigger('upload', userId, [
-    { fileId: dbResult.id, title: dbResult.title, contentType: dbResult.contentType, tags: dbResult.tags },
+    { fileId: dbResult.id, title: dbResult.title, contentType: dbResult.contentType, tags: dbResult.tags, assistantAllowed },
   ]);
-  void queueUploadAnalysis({
-    fileId: dbResult.id,
-    ownerId: userId,
-    contentType: dbResult.contentType,
-    tokenAllows: true,
-    privateAtUpload: requestedPrivate,
-  });
+  void queueUploadAnalysis({ fileId: dbResult.id, ownerId: userId, contentType: dbResult.contentType, assistantAllowed });
 
   return json({
     success: true,

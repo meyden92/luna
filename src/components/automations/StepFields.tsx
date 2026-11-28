@@ -4,6 +4,7 @@ import { Input } from '@/components/ui/input';
 import { Segmented } from '@/components/ui/segmented';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { TagChipInput } from '@/components/ui/TagChipInput';
+import { Textarea } from '@/components/ui/textarea';
 import {
   CONDITION_FIELD_LABELS,
   CONDITION_FIELDS,
@@ -14,6 +15,7 @@ import {
   TRIGGER_TYPES,
   type TriggerType,
 } from '@/libs/flows/linear-flow';
+import { QUESTION_MAX_LENGTH } from '@/schemas/flow-schema';
 import styles from './StepFields.module.css';
 
 type FolderOption = { id: string; name: string };
@@ -145,6 +147,20 @@ function StepFields({ step, folders, onChange }: { step: StepNode; folders: Fold
         tags={step.config.tags}
         max={MAX_TAGS_PER_STEP}
         onChange={(tags) => onChange({ ...step, config: { tags } })}
+      />
+    );
+  }
+
+  if (step.type === 'question') {
+    return (
+      <Textarea
+        value={step.config.question}
+        maxLength={QUESTION_MAX_LENGTH}
+        rows={2}
+        aria-label="Question for the Assistant"
+        placeholder="e.g. Is this an invoice?"
+        className={styles.questionInput}
+        onChange={(event) => onChange({ ...step, config: { question: event.target.value } })}
       />
     );
   }

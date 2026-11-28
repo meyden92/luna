@@ -14,3 +14,8 @@ export function assistantMaySend(image: {
   if (image.explicit) return true;
   return image.userSwitch && image.tokenAllows && !image.privateAtUpload;
 }
+
+/** Whether the Assistant can look at a file of this type at all. */
+export function isAssistantImage(contentType: string | null | undefined): boolean {
+  return Boolean(contentType?.startsWith('image/'));
+}

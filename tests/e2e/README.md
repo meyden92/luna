@@ -203,7 +203,7 @@ the browser maps to `127.0.0.1` (catalog thumbnails, uploaded inputs).
 The Assistant runs against `anthropic-fake` (`stack/anthropic-fake/server.ts`), a Bun server in the stack that answers
 `POST /v1/messages` for the app's `ANTHROPIC_API_KEY`, a per-run dummy, and makes no outbound connections. A request
 gets a default reply chosen by the property names of its structured-output schema (`DEFAULT_REPLIES` in the server; the
-Analysis gets the title "Fake analysis" and the keyword `fake`), with usage of 1000 input and 100 output tokens.
+Analysis gets the title "Fake analysis" and the keyword `fake`, a Question gets a yes), with usage of 1000 input and 100 output tokens.
 
 The app sends the opaque id of the User a call is for as `metadata.user_id`, and nothing else a spec can tell tests apart
 by (an Analysis sends only the image and the language, never the file name). A test therefore makes its own User

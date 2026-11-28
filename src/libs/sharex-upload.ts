@@ -4,7 +4,7 @@ import sharp from 'sharp';
 import { createUploadedFile, findOwnedActiveFolderId, releaseUploadedFile } from '@/db/queries/uploads';
 import type { token } from '@/db/schema/auth';
 import type { JsonValue } from '@/db/schema/json';
-import { queueUploadAnalysis } from '@/libs/assistant/analysis';
+import { queueUploadAnalysis, uploadAssistantAllowed } from '@/libs/assistant/analysis';
 import { dispatchFlowTrigger } from '@/libs/flows/run-flow';
 import { inspectMetadata } from '@/libs/metadata-scrubber';
 import { checkModerationGate, createModerationCase } from '@/libs/moderation/hash-gate';
@@ -155,20 +155,15 @@ export async function storeSharexUpload(userId: string, settings: SharexUploadSe
     return json({ error: 'Upload rejected by moderation policy', code: 'MODERATION_REJECTED' }, 403);
   }
 
+  // ShareX has no way to ask for a private upload.
+  const assistantAllowed = await uploadAssistantAllowed({ ownerId: userId, tokenAllows: settings.allowAssistant, privateAtUpload: false });
   void dispatchFlowTrigger(
     'upload',
     userId,
-    [{ fileId: dbResult.id, title: dbResult.title, contentType: dbResult.contentType, tags: dbResult.tags }],
+    [{ fileId: dbResult.id, title: dbResult.title, contentType: dbResult.contentType, tags: dbResult.tags, assistantAllowed }],
     settings.flowId,
   );
-  // ShareX has no way to ask for a private upload.
-  void queueUploadAnalysis({
-    fileId: dbResult.id,
-    ownerId: userId,
-    contentType: dbResult.contentType,
-    tokenAllows: settings.allowAssistant,
-    privateAtUpload: false,
-  });
+  void queueUploadAnalysis({ fileId: dbResult.id, ownerId: userId, contentType: dbResult.contentType, assistantAllowed });
 
   return new Response(
     JSON.stringify({

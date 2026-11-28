@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+export const QUESTION_MAX_LENGTH = 300;
+
 const flowPositionSchema = z.object({ x: z.number(), y: z.number() });
 
 const triggerNodeSchema = z.object({
@@ -42,21 +44,31 @@ const conditionNodeSchema = z.object({
   }),
 });
 
+/** A yes-or-no Question the Assistant answers per image, in the User's own words. */
+const questionNodeSchema = z.object({
+  id: z.string().min(1),
+  type: z.literal('question'),
+  position: flowPositionSchema,
+  config: z.object({ question: z.string().min(1).max(QUESTION_MAX_LENGTH) }),
+});
+
 export const flowNodeSchema = z.discriminatedUnion('type', [
   triggerNodeSchema,
   tagNodeSchema,
   privacyNodeSchema,
   routeNodeSchema,
   conditionNodeSchema,
+  questionNodeSchema,
 ]);
 
 // What the automations screen holds while the owner is still typing: the same
-// nodes, but a filter text or folder that is still blank is allowed. It is never
+// nodes, but a filter text, folder or Question that is still blank is allowed. It is never
 // stored; `flowGraphSchema` guards the save.
 const conditionDraftNodeSchema = conditionNodeSchema.extend({
   config: conditionNodeSchema.shape.config.extend({ contains: z.string() }),
 });
 const routeDraftNodeSchema = routeNodeSchema.extend({ config: z.object({ folderId: z.string() }) });
+const questionDraftNodeSchema = questionNodeSchema.extend({ config: z.object({ question: z.string().max(QUESTION_MAX_LENGTH) }) });
 
 const flowDraftNodeSchema = z.discriminatedUnion('type', [
   triggerNodeSchema,
@@ -64,6 +76,7 @@ const flowDraftNodeSchema = z.discriminatedUnion('type', [
   privacyNodeSchema,
   routeDraftNodeSchema,
   conditionDraftNodeSchema,
+  questionDraftNodeSchema,
 ]);
 
 export const flowEdgeSchema = z.object({
@@ -90,7 +103,7 @@ export const flowGraphSchema = z
     }
   });
 
-/** `flowGraphSchema` for a graph still being edited: blank filter text and folder choices pass. */
+/** `flowGraphSchema` for a graph still being edited: blank filter text, folder choices and Questions pass. */
 export const flowDraftGraphSchema = z.object({
   nodes: z.array(flowDraftNodeSchema).min(1).max(50),
   edges: z.array(flowEdgeSchema).max(100),

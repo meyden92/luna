@@ -46,6 +46,7 @@ export const STEP_LABELS: Record<StepType, string> = {
   'route-folder': 'Move to folder',
   tag: 'Add tags',
   privacy: 'Set visibility',
+  question: 'Question',
 };
 
 export const CONDITION_FIELDS = ['title', 'contentType', 'tags'] as const;
@@ -74,12 +75,18 @@ export function asTriggerType(value: string): TriggerType {
 }
 
 /**
- * Conditions run before actions so a filter can never be applied after the file
- * has already been moved or tagged. Both halves keep their relative order, which
- * is what lets a newly added condition land at the end of the condition block.
+ * Conditions run first, then Questions, then actions: a filter can never be
+ * applied after the file has already been moved or tagged, and the cheap text
+ * checks narrow the files before the Assistant is asked about each. Every block
+ * keeps its relative order, which is what lets a newly added step land at the
+ * end of its block.
  */
 export function orderSteps(steps: StepNode[]): StepNode[] {
-  return [...steps.filter((step) => step.type === 'condition'), ...steps.filter((step) => step.type !== 'condition')];
+  return [
+    ...steps.filter((step) => step.type === 'condition'),
+    ...steps.filter((step) => step.type === 'question'),
+    ...steps.filter((step) => step.type !== 'condition' && step.type !== 'question'),
+  ];
 }
 
 /**
@@ -130,6 +137,7 @@ export function createStep(type: StepType, defaultFolderId?: string): StepNode {
   if (type === 'condition') return { id, type, position, config: { field: 'title', contains: '' } };
   if (type === 'route-folder') return { id, type, position, config: { folderId: defaultFolderId ?? '' } };
   if (type === 'tag') return { id, type, position, config: { tags: [] } };
+  if (type === 'question') return { id, type, position, config: { question: '' } };
   return { id, type, position, config: { private: true } };
 }
 
@@ -153,6 +161,9 @@ export function summarizeFlow({ trigger, steps }: LinearFlow, folderName: (folde
         value: `“${step.config.contains || '…'}”`,
       });
     }
+    if (step.type === 'question') {
+      parts.push({ id: step.id, lead: ', if the Assistant answers yes to ', value: `“${step.config.question.trim() || '…'}”` });
+    }
     if (step.type === 'route-folder') parts.push({ id: step.id, lead: ', move it to ', value: folderName(step.config.folderId) ?? '…' });
     if (step.type === 'tag') parts.push({ id: step.id, lead: ', tag it ', value: step.config.tags.join(', ') || '…' });
     if (step.type === 'privacy') parts.push({ id: step.id, lead: ', make it ', value: step.config.private ? 'private' : 'public' });
@@ -163,7 +174,7 @@ export function summarizeFlow({ trigger, steps }: LinearFlow, folderName: (folde
 
 /**
  * Why the automation cannot be stored yet, if it cannot. `updateFlowSchema`
- * rejects a blank name, a filter with no text and a folder step with no folder,
+ * rejects a blank name, a filter with no text, a Question with no text and a folder step with no folder,
  * so the builder keeps those edits local and says which field is still empty
  * rather than dropping them quietly. The route saves only while this is null.
  */
@@ -171,6 +182,9 @@ export function incompleteReason({ name, steps }: { name: string; steps: StepNod
   if (!name.trim()) return 'Give this automation a name — until then it is not saved.';
   if (steps.some((step) => step.type === 'condition' && !step.config.contains.trim())) {
     return 'Type the text an “Only if” step should look for — until then this automation is not saved.';
+  }
+  if (steps.some((step) => step.type === 'question' && !step.config.question.trim())) {
+    return 'Write the question for the “Question” step — until then this automation is not saved.';
   }
   if (steps.some((step) => step.type === 'route-folder' && !step.config.folderId)) {
     return 'Pick a folder for the “Move to folder” step — until then this automation is not saved.';

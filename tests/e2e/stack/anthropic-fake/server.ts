@@ -63,6 +63,10 @@ const DEFAULT_REPLIES: { properties: string[]; reply: Json }[] = [
     properties: ['description', 'keywords', 'text', 'title'],
     reply: { title: 'Fake analysis', keywords: ['fake'], description: 'An image the fake Assistant did not look at.', text: '' },
   },
+  {
+    properties: ['answer', 'reason'],
+    reply: { answer: true, reason: 'The fake Assistant says yes to every Question.' },
+  },
 ];
 
 const steerings: Steering[] = [];

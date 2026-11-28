@@ -7,7 +7,7 @@ import { token } from '../../../src/db/schema/auth';
 import { file, fileAnalysis } from '../../../src/db/schema/files';
 import type { TestDb } from '../fixtures/db';
 import { test } from '../fixtures/test';
-import { assistantRequestContaining, assistantRequestsContaining, steerAssistant } from '../utils/assistant-fake';
+import { assistantRequestOf, assistantRequestsOf, steerAssistantUser } from '../utils/assistant-fake';
 import { assistantUser, deleteAssistantSpend } from '../utils/assistant-user';
 import { cardTitles } from '../utils/files-screen';
 import { untilHydrated } from '../utils/hydration';
@@ -16,7 +16,11 @@ import { createToken, sharexPost } from '../utils/uploads';
 
 // Analysis on upload against the stack's fake Anthropic service. Each test makes its own Users, since the switch is a
 // per-User setting that starts off. The setup project has picked "No cap", so the Assistant exists. The instance-wide
-// admin spec expects no spend this month, so each test deletes the usage its Users booked.
+// admin spec expects no spend this month, so each test deletes the usage its Users booked. The fake is steered and read
+// by User id, since that is all the app sends besides the image. The Analysis queue is shared by the whole instance, so
+// a request may wait behind other specs' delayed replies: the waits below are generous and the tests get time for them.
+
+test.setTimeout(180_000);
 
 const IMAGE = 'landscape-photo.jpg';
 
@@ -42,7 +46,7 @@ test('an allowed image gets a title and keywords, and is found by its descriptio
   const tag = randomBytes(3).toString('hex');
   const describedAs = `harbour${tag}`;
   const writtenOn = `EXIT${tag}`;
-  await steerAssistant(stack, prefix, {
+  await steerAssistantUser(stack, user.id, {
     reply: {
       title: `${prefix} Red lighthouse`,
       keywords: ['Lighthouse', 'harbor, coast'],
@@ -54,7 +58,7 @@ test('an allowed image gets a title and keywords, and is found by its descriptio
 
   const [uploaded] = await uploadOwnFiles(user.page.request, prefix, [corpus.file(IMAGE)]);
   const analysedTitle = `${prefix} Red lighthouse.jpg`;
-  await expect.poll(async () => (await fileRow(db, uploaded!.id)).title, { timeout: 15_000 }).toBe(analysedTitle);
+  await expect.poll(async () => (await fileRow(db, uploaded!.id)).title, { timeout: 60_000 }).toBe(analysedTitle);
 
   const analysed = await fileRow(db, uploaded!.id);
   expect(analysed.originalName).toBe(uploaded!.title);
@@ -62,7 +66,7 @@ test('an allowed image gets a title and keywords, and is found by its descriptio
   const [analysis] = await db.select().from(fileAnalysis).where(eq(fileAnalysis.fileId, uploaded!.id));
   expect(analysis).toMatchObject({ setTitle: analysedTitle, setTags: ['lighthouse', 'harbor coast'], language: 'en' });
 
-  const sent = await assistantRequestContaining(stack, prefix);
+  const sent = await assistantRequestOf(stack, user.id);
   expect(sent.images).toEqual([{ media_type: 'image/jpeg', bytes: expect.any(Number) }]);
 
   const updates = await db
@@ -91,6 +95,7 @@ test('nothing is sent with the switch off, through a Token that excludes it, pri
   const on = await assistantUser(adminPage, browser, db, 'withheld-on');
   // Never touched the switch, which is how every User starts.
   const off = await assistantUser(adminPage, browser, db, 'withheld-off', false);
+  const sentinelUser = await assistantUser(adminPage, browser, db, 'withheld-sentinel');
   const prefix = uniquePrefix('withheld');
   const image = corpus.file(IMAGE);
 
@@ -118,30 +123,29 @@ test('nothing is sent with the switch off, through a Token that excludes it, pri
 
   // Every refusal is decided before its upload answers, so once a later allowed image has reached the fake, none of
   // the above can still be on its way.
-  const sentinel = uniquePrefix('withheld-sentinel');
-  await uploadOwnFiles(on.page.request, sentinel, [image]);
-  await assistantRequestContaining(stack, sentinel);
-  expect(await assistantRequestsContaining(stack, prefix)).toEqual([]);
+  await uploadOwnFiles(sentinelUser.page.request, uniquePrefix('withheld-sentinel'), [image]);
+  await assistantRequestOf(stack, sentinelUser.id);
+  expect(await assistantRequestsOf(stack, on.id)).toEqual([]);
+  expect(await assistantRequestsOf(stack, off.id)).toEqual([]);
 });
 
 test('a failed Analysis leaves the uploaded image as it was', async ({ adminPage, browser, db, stack, corpus }) => {
-  const user = await assistantUser(adminPage, browser, db, 'analysis-fail');
-  const erroring = uniquePrefix('analysis-error');
-  const refused = uniquePrefix('analysis-refused');
-  await steerAssistant(stack, erroring, { status: 400 });
-  await steerAssistant(stack, refused, { stop_reason: 'refusal', reply: 'I will not describe this.' });
+  const erroring = await assistantUser(adminPage, browser, db, 'analysis-error');
+  const refused = await assistantUser(adminPage, browser, db, 'analysis-refused');
+  await steerAssistantUser(stack, erroring.id, { status: 400 });
+  await steerAssistantUser(stack, refused.id, { stop_reason: 'refusal', reply: 'I will not describe this.' });
 
   const uploads = [
-    ...(await uploadOwnFiles(user.page.request, erroring, [corpus.file(IMAGE)])),
-    ...(await uploadOwnFiles(user.page.request, refused, [corpus.file(IMAGE)])),
+    ...(await uploadOwnFiles(erroring.page.request, uniquePrefix('analysis-error'), [corpus.file(IMAGE)])),
+    ...(await uploadOwnFiles(refused.page.request, uniquePrefix('analysis-refused'), [corpus.file(IMAGE)])),
   ];
-  await assistantRequestContaining(stack, erroring);
-  await assistantRequestContaining(stack, refused);
+  await assistantRequestOf(stack, erroring.id);
+  await assistantRequestOf(stack, refused.id);
 
-  // A later Analysis landing means the failed ones have long been handled.
-  const sentinel = uniquePrefix('analysis-fail-sentinel');
-  const [landed] = await uploadOwnFiles(user.page.request, sentinel, [corpus.file(IMAGE)]);
-  await expect.poll(async () => (await fileRow(db, landed!.id)).originalName, { timeout: 15_000 }).toBe(landed!.title);
+  // A later Analysis landing means the failed ones have long been handled. The refused User's next reply is a normal one.
+  await steerAssistantUser(stack, refused.id, { reply: { title: 'Landed', keywords: [], description: 'Landed.', text: '' } });
+  const [landed] = await uploadOwnFiles(refused.page.request, uniquePrefix('analysis-fail-sentinel'), [corpus.file(IMAGE)]);
+  await expect.poll(async () => (await fileRow(db, landed!.id)).originalName, { timeout: 60_000 }).toBe(landed!.title);
 
   for (const uploaded of uploads) {
     const row = await fileRow(db, uploaded.id);

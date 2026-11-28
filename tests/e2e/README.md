@@ -205,17 +205,21 @@ The Assistant runs against `anthropic-fake` (`stack/anthropic-fake/server.ts`), 
 gets a default reply chosen by the property names of its structured-output schema (`DEFAULT_REPLIES` in the server; the
 Analysis gets the title "Fake analysis" and the keyword `fake`), with usage of 1000 input and 100 output tokens.
 
-A test steers its own requests by a marker the app puts into them, usually a `uniquePrefix` in a file name (an Analysis
-names the file it is asked about). Wrapped for specs in `utils/assistant-fake.ts`:
+The app sends the opaque id of the User a call is for as `metadata.user_id`, and nothing else a spec can tell tests apart
+by (an Analysis sends only the image and the language, never the file name). A test therefore makes its own User
+(`assistantUser`) and steers and finds its requests by that User's id; a marker the app puts into test-controlled text,
+a `uniquePrefix`, works too. Wrapped for specs in `utils/assistant-fake.ts`:
 
 | Endpoint | Helper | What |
 | --- | --- | --- |
-| `POST /__control/steer` | `steerAssistant(stack, marker, { reply?, stop_reason?, status?, delay_ms?, usage? })` | Every later request whose body contains `marker` gets this answer: `reply` as the text (an object as its JSON), another stop reason, an HTTP error status, a delay, or other token usage. The newest steering of a marker wins |
-| `GET /__control/requests` | `assistantRequests(stack)`, `assistantRequestsContaining(stack, text)`, `assistantRequestContaining(stack, text)` | Every request with the body the app sent (image data replaced by its size, listed in `images`). `assistantRequestContaining` waits for the one containing `text` |
+| `POST /__control/steer` | `steerAssistantUser(stack, userId, steering)`, `steerAssistant(stack, marker, steering)`; `steering` is `{ reply?, stop_reason?, status?, delay_ms?, usage? }` | Every later request made for `userId` (or whose body contains `marker`) gets this answer: `reply` as the text (an object as its JSON), another stop reason, an HTTP error status, a delay, or other token usage. The newest steering of a marker wins |
+| `GET /__control/requests` | `assistantRequests(stack)`, `assistantRequestsOf(stack, userId)`, `assistantRequestOf(stack, userId)`, `assistantRequestsContaining(stack, text)`, `assistantRequestContaining(stack, text)` | Every request with the body the app sent (image data replaced by its size, listed in `images`). `assistantRequestOf` and `assistantRequestContaining` wait, for up to a minute, for the one request of that User or containing `text` |
 
 A status of 429 or 5xx is retried by the app's client, so a failure meant to be seen once uses a 4xx. The Assistant's
 spend is instance-wide and `admin/assistant.spec.ts` (`instance-wide`) expects none this month: a spec that makes the
-Assistant spend deletes the `assistant_usage` rows of its own Users afterwards.
+Assistant spend deletes the `assistant_usage` rows of its own Users afterwards. Analyses run two at a time for the whole
+instance, so a spec that delays the fake's reply slows other specs' Analyses: keep delays to what the spec needs, and wait
+for results generously (and raise the test timeout) instead of assuming a request arrives within seconds.
 
 ## Things that differ from dev
 

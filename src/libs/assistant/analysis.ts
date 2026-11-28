@@ -35,8 +35,8 @@ async function analyseFile(fileId: string, ownerId: string, language: Locale): P
     const file = await getOwnedFile(fileId, ownerId);
     if (!file || file.isDeleted) return;
     const jpeg = await analysisImage(file);
-    const message = await withAssistantSpend('analysis', ownerId, (client, model) =>
-      client.messages.create(analysisRequest(model, { jpeg, language, currentName: file.title })),
+    const message = await withAssistantSpend('analysis', ownerId, (client, model, metadata) =>
+      client.messages.create({ ...analysisRequest(model, { jpeg, language }), metadata }),
     );
     const reply = analysisFromReply(message);
     const analysis = await saveFileAnalysis({ fileId, ownerId, reply, language, model: message.model });

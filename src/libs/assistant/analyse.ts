@@ -5,7 +5,8 @@ import type { Locale } from '@/libs/locales';
 
 /**
  * The analyse call: an image in, a title, keywords, a description and the text
- * found in it out, as structured output. The request builder and the reply
+ * found in it out, as structured output. Only the image and the language go to
+ * the vendor, never the file's name. The request builder and the reply
  * reader are pure; the caller runs the request under the Spending cap.
  */
 
@@ -27,10 +28,10 @@ const ANALYSIS_FORMAT = zodOutputFormat(analysisReplySchema);
 
 const LANGUAGE_NAMES: Record<Locale, string> = { en: 'English', de: 'German' };
 
-function analysisInstructions(language: Locale, currentName: string): string {
+function analysisInstructions(language: Locale): string {
   const name = LANGUAGE_NAMES[language];
   return [
-    `This image was uploaded as "${currentName}". Describe it for its owner's file library.`,
+    "Describe this image for its owner's file library.",
     `- title: a short descriptive file name in ${name}, at most ${ANALYSIS_TITLE_MAX} characters, without a file extension.`,
     `- keywords: up to ${ANALYSIS_KEYWORDS_MAX} lowercase keywords in ${name} that someone would search for, without commas.`,
     `- description: two or three sentences in ${name} on what the image shows.`,
@@ -38,10 +39,7 @@ function analysisInstructions(language: Locale, currentName: string): string {
   ].join('\n');
 }
 
-export function analysisRequest(
-  model: string,
-  input: { jpeg: Buffer; language: Locale; currentName: string },
-): Anthropic.MessageCreateParamsNonStreaming {
+export function analysisRequest(model: string, input: { jpeg: Buffer; language: Locale }): Anthropic.MessageCreateParamsNonStreaming {
   return {
     model,
     max_tokens: 16000,
@@ -51,7 +49,7 @@ export function analysisRequest(
         role: 'user',
         content: [
           { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: input.jpeg.toString('base64') } },
-          { type: 'text', text: analysisInstructions(input.language, input.currentName) },
+          { type: 'text', text: analysisInstructions(input.language) },
         ],
       },
     ],

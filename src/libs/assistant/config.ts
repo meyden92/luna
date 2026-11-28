@@ -58,13 +58,14 @@ export function assistantClient(): Anthropic {
  * token counts of its reply. No amount is reserved, so concurrent calls may
  * overshoot the cap by what is in flight. Nothing is booked when the call throws.
  *
- * `call` receives the client and the saved model id, and must return the
- * reply whose `usage` it spent.
+ * `call` receives the client, the saved model id and the request `metadata`
+ * (the opaque internal User id as `user_id`), which every request must carry.
+ * It must return the reply whose `usage` it spent.
  */
 export async function withAssistantSpend<T extends { usage: { input_tokens: number; output_tokens: number } }>(
   kind: AssistantUsageKind,
   userId: string | null,
-  call: (client: Anthropic, model: string) => Promise<T>,
+  call: (client: Anthropic, model: string, metadata: Anthropic.Metadata) => Promise<T>,
 ): Promise<T> {
   const settings = await getAssistantSettings();
   if (!settings || !getConfig('ANTHROPIC_API_KEY')) throw new AssistantDisabledError();
@@ -74,7 +75,7 @@ export async function withAssistantSpend<T extends { usage: { input_tokens: numb
   const refusal = spendingCapRefusal(spendingCapState(settings.spendingCapUsd, await assistantSpendUsd()));
   if (refusal) throw new AssistantCapReachedError(refusal);
 
-  const reply = await call(assistantClient(), model.id);
+  const reply = await call(assistantClient(), model.id, { user_id: userId });
   await recordAssistantUsage({
     kind,
     userId,

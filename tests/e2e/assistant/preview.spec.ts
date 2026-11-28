@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm';
 import { file } from '../../../src/db/schema/files';
 import { test } from '../fixtures/test';
 import { clientIpHeader } from '../fixtures/users';
-import { steerAssistant } from '../utils/assistant-fake';
+import { steerAssistantUser } from '../utils/assistant-fake';
 import { assistantUser, deleteAssistantSpend } from '../utils/assistant-user';
 import { cardTitles } from '../utils/files-screen';
 import { openOwnFiles, uniquePrefix, uploadOwnFiles } from '../utils/own-files';
@@ -12,10 +12,13 @@ import { previewOf } from '../utils/preview';
 
 // What an Analysis shows once it has landed: live on the cards and in the Preview, the Restore of the Original name, and
 // what the shared pages leave out. The fake answers after a delay, so the Files screen is open before the Analysis lands.
+// The Analysis queue is shared by the whole instance, so an Analysis may wait behind other specs' delayed replies: the
+// waits are generous and the tests get time for them.
+
+test.setTimeout(120_000);
 
 const IMAGE = 'landscape-photo.jpg';
-// Kept short: a delayed Analysis holds one of the two Analysis slots the whole instance shares, and other specs wait
-// only a few seconds for their request to reach the fake.
+// Kept short, since a delayed Analysis holds one of the two Analysis slots the whole instance shares.
 const ANALYSIS_DELAY_MS = 3_000;
 
 test.afterEach(async ({ db }) => {
@@ -36,7 +39,7 @@ test('an Analysis lands on the card without a reload', async ({ adminPage, brows
   const user = await assistantUser(adminPage, browser, db, 'preview-card');
   const prefix = uniquePrefix('preview-card');
   const found = analysisFor(prefix);
-  await steerAssistant(stack, prefix, {
+  await steerAssistantUser(stack, user.id, {
     reply: { title: found.title, keywords: ['lighthouse'], description: found.description, text: found.text },
     delay_ms: ANALYSIS_DELAY_MS,
   });
@@ -45,7 +48,7 @@ test('an Analysis lands on the card without a reload', async ({ adminPage, brows
   await openOwnFiles(user.page, prefix, 1);
   expect(await cardTitles(user.page)).toEqual([uploaded!.title]);
 
-  await expect.poll(() => cardTitles(user.page), { timeout: 20_000 }).toEqual([found.analysedTitle]);
+  await expect.poll(() => cardTitles(user.page), { timeout: 60_000 }).toEqual([found.analysedTitle]);
 });
 
 test('the Preview shows the Analysis live, copies the found text, and Restore brings the uploaded name back', async ({
@@ -58,7 +61,7 @@ test('the Preview shows the Analysis live, copies the found text, and Restore br
   const user = await assistantUser(adminPage, browser, db, 'preview-restore');
   const prefix = uniquePrefix('preview-restore');
   const found = analysisFor(prefix);
-  await steerAssistant(stack, prefix, {
+  await steerAssistantUser(stack, user.id, {
     reply: { title: found.title, keywords: ['lighthouse'], description: found.description, text: found.text },
     delay_ms: ANALYSIS_DELAY_MS,
   });
@@ -71,7 +74,7 @@ test('the Preview shows the Analysis live, copies the found text, and Restore br
   await expect(unanalysed.getByRole('region', { name: 'Analysis' })).toHaveCount(0);
 
   const preview = previewOf(user.page, found.analysedTitle);
-  await expect(preview).toBeVisible({ timeout: 20_000 });
+  await expect(preview).toBeVisible({ timeout: 60_000 });
   const analysis = preview.getByRole('region', { name: 'Analysis' });
   await expect(analysis.getByText(found.description)).toBeVisible();
   await expect(analysis.getByText(found.text)).toBeVisible();
@@ -107,13 +110,13 @@ test('the shared page, embed and oEmbed of an analysed image carry its title and
   const user = await assistantUser(adminPage, browser, db, 'preview-shared');
   const prefix = uniquePrefix('preview-shared');
   const found = analysisFor(prefix);
-  await steerAssistant(stack, prefix, {
+  await steerAssistantUser(stack, user.id, {
     reply: { title: found.title, keywords: ['lighthouse'], description: found.description, text: found.text },
   });
 
   const [uploaded] = await uploadOwnFiles(user.page.request, prefix, [corpus.file(IMAGE)]);
   await expect
-    .poll(async () => (await db.select().from(file).where(eq(file.id, uploaded!.id)))[0]?.title, { timeout: 15_000 })
+    .poll(async () => (await db.select().from(file).where(eq(file.id, uploaded!.id)))[0]?.title, { timeout: 60_000 })
     .toBe(found.analysedTitle);
 
   const visitor = await browser.newContext({ extraHTTPHeaders: clientIpHeader() });

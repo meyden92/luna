@@ -5,9 +5,10 @@
  * state is in memory for one stack.
  *
  * A reply is steered per test: `POST /__control/steer` registers what to answer
- * for any request whose body contains a marker (a `uniquePrefix` the app puts
- * into its prompt, such as a file name). Unsteered requests get the default
- * reply for their structured-output schema.
+ * for any request that carries a `user_id` (the app's `metadata.user_id`, the
+ * opaque id of the User the call is for), or whose body contains a marker (a
+ * `uniquePrefix` in test-controlled text the app sends). Unsteered requests get
+ * the default reply for their structured-output schema.
  *
  * Env: `PORT`; `ANTHROPIC_API_KEY`, the key it accepts.
  */
@@ -24,9 +25,10 @@ interface Usage {
   output_tokens: number;
 }
 
-/** What to answer for requests that contain `marker`. */
+/** What to answer for requests of `user_id`, or that contain `marker`; exactly one of the two is set. */
 interface Steering {
-  marker: string;
+  marker?: string;
+  user_id?: string;
   /** The reply's text; an object or array is sent as its JSON, as structured output arrives. */
   reply?: Json;
   /** Defaults to `end_turn`. */
@@ -41,7 +43,7 @@ interface Steering {
 interface RecordedRequest {
   id: string;
   received_at: string;
-  /** The steering marker it matched, or null for a default reply. */
+  /** The steering marker or user id it matched, or null for a default reply. */
   marker: string | null;
   /** The HTTP status it was answered with. */
   status: number;
@@ -109,13 +111,14 @@ async function messages(request: Request): Promise<Response> {
   if (!authorized(request)) return errorBody(401, 'invalid API key');
   const body = (await request.json()) as JsonObject;
   const text = JSON.stringify(body);
-  // The newest steering wins, so a test can re-steer its own marker.
-  const steering = steerings.findLast((entry) => text.includes(entry.marker));
+  const metadata = body.metadata as JsonObject | undefined;
+  // The newest steering wins, so a test can re-steer its own marker or User.
+  const steering = steerings.findLast((entry) => (entry.user_id ? metadata?.user_id === entry.user_id : text.includes(entry.marker ?? '')));
   const images: RecordedRequest['images'] = [];
   const entry: RecordedRequest = {
     id: `msg_fake_${crypto.randomUUID()}`,
     received_at: new Date().toISOString(),
-    marker: steering?.marker ?? null,
+    marker: steering ? (steering.user_id ?? steering.marker ?? null) : null,
     status: steering?.status ?? 200,
     body: withoutImageData(body, images),
     images,
@@ -145,7 +148,7 @@ async function controlRoute(request: Request, path: string): Promise<Response> {
   if (path === '/__control/requests' && request.method === 'GET') return json({ requests: recorded as unknown as Json });
   if (path === '/__control/steer' && request.method === 'POST') {
     const steering = (await request.json()) as Steering;
-    if (!steering.marker) return errorBody(400, 'marker is required');
+    if (!steering.marker === !steering.user_id) return errorBody(400, 'exactly one of marker and user_id is required');
     steerings.push(steering);
     return json({ ok: true });
   }

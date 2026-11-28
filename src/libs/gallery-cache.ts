@@ -256,7 +256,9 @@ export function snapshotGalleryCaches(queryClient: QueryClient): () => void {
   };
 }
 
+/** A fetch already in flight was answered before the delete reached the server; cancelled, it cannot bring the files back. */
 export function deleteGalleryFiles(queryClient: QueryClient, fileIds: ReadonlySet<string>) {
+  void queryClient.cancelQueries({ queryKey: queryKeys.gallery.all });
   queryClient.setQueriesData<InfiniteData<GalleryPage>>({ queryKey: queryKeys.gallery.all }, (oldData) => {
     if (!oldData?.pages) return oldData;
 

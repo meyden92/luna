@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import type { GalleryFile } from '@/types/project';
-import { type GalleryPage, patchGalleryFiles, refreshSearchedGalleries } from './gallery-cache';
+import { deleteGalleryFiles, type GalleryPage, patchGalleryFiles, refreshSearchedGalleries } from './gallery-cache';
 import { queryKeys } from './query-keys';
 
 describe('refreshSearchedGalleries', () => {
@@ -48,5 +48,23 @@ describe('patchGalleryFiles', () => {
 
     expect(idsIn(queryClient, unanalysedKey)).toEqual(['b']);
     expect(idsIn(queryClient, allKey)).toEqual(['a', 'b']);
+  });
+});
+
+describe('deleteGalleryFiles', () => {
+  test('a gallery fetch already in flight cannot bring a removed file back', async () => {
+    const queryClient = new QueryClient();
+    const key = queryKeys.gallery.list({});
+    const withFile = { pages: [{ files: [{ id: 'a' } as GalleryFile], nextCursor: null }], pageParams: [undefined] };
+    queryClient.setQueryData(key, withFile);
+    // A refetch the server answered before the delete reached it.
+    const inFlight = queryClient
+      .fetchQuery({ queryKey: key, staleTime: 0, queryFn: () => new Promise((resolve) => setTimeout(() => resolve(withFile), 20)) })
+      .catch(() => undefined);
+
+    deleteGalleryFiles(queryClient, new Set(['a']));
+    await inFlight;
+
+    expect(queryClient.getQueryData<{ pages: GalleryPage[] }>(key)?.pages[0]?.files).toEqual([]);
   });
 });

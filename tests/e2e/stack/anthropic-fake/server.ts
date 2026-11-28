@@ -67,6 +67,13 @@ const DEFAULT_REPLIES: { properties: string[]; reply: Json }[] = [
     properties: ['answer', 'reason'],
     reply: { answer: true, reason: 'The fake Assistant says yes to every Question.' },
   },
+  {
+    properties: ['automation', 'problems'],
+    reply: {
+      problems: [],
+      automation: { name: 'Fake automation', triggerType: 'upload', steps: [{ type: 'tag', config: { tags: ['fake'] } }] },
+    },
+  },
 ];
 
 const steerings: Steering[] = [];

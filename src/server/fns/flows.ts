@@ -1,3 +1,4 @@
+import Anthropic from '@anthropic-ai/sdk';
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import {
@@ -8,9 +9,13 @@ import {
   listOwnedFlows,
   updateOwnedFlow,
 } from '@/db/queries/flows';
+import { listOwnedFolders } from '@/db/queries/folders';
 import type { JsonValue } from '@/db/schema/json';
+import { withAssistantSpend } from '@/libs/assistant/config';
+import { checkDraft, type DraftReply, draftFromReply, draftRequest } from '@/libs/assistant/draft';
 import type { FlowLog } from '@/libs/flows/run-flow';
-import { createFlowSchema, type FlowGraph, updateFlowSchema } from '@/schemas/flow-schema';
+import { UserFacingError } from '@/libs/user-facing-error';
+import { createFlowFromSentenceSchema, createFlowSchema, type FlowGraph, updateFlowSchema } from '@/schemas/flow-schema';
 import { userIdFromCtx } from '@/server/middleware/context-helpers';
 import { appMiddleware } from '@/server/server-fn';
 
@@ -36,6 +41,51 @@ export const createFlow = createServerFn({ method: 'POST' })
       { name: data.name, ownerId: userId, enabled: data.enabled, triggerType: data.triggerType, graph: asJson(data.graph) },
       userId,
     );
+  });
+
+// Production closes a response that stays silent for 10 seconds, and the User's request waits for this reply.
+const DRAFT_TIMEOUT_MS = 8_000;
+
+/**
+ * Lets the Assistant write an Automation from one sentence and stores it
+ * switched off. Returns the problems instead, creating nothing, when the
+ * sentence does not fit the steps there are or the reply does not hold up.
+ */
+export const createFlowFromSentence = createServerFn({ method: 'POST' })
+  .middleware(appMiddleware({ auth: 'user' }))
+  .validator(createFlowFromSentenceSchema)
+  .handler(async ({ data, context }) => {
+    const userId = userIdFromCtx(context);
+    const folders = (await listOwnedFolders(userId)).map(({ id, name }) => ({ id, name }));
+
+    let reply: DraftReply;
+    try {
+      const message = await withAssistantSpend('sentence', userId, (client, model, metadata) =>
+        client.messages.create(
+          { ...draftRequest(model, { sentence: data.sentence, folders }), metadata },
+          { timeout: DRAFT_TIMEOUT_MS, maxRetries: 0 },
+        ),
+      );
+      reply = draftFromReply(message);
+    } catch (error) {
+      // The Assistant being off and its Spending cap carry their own message.
+      if (error instanceof UserFacingError) throw error;
+      if (error instanceof Anthropic.APIConnectionTimeoutError)
+        throw new UserFacingError('The Assistant took too long to answer. Try again.');
+      console.error('[Assistant] Draft from a sentence failed:', error);
+      throw new UserFacingError('The Assistant could not write this Automation. Try again.');
+    }
+
+    const checked = checkDraft(
+      reply,
+      folders.map((folder) => folder.id),
+    );
+    if ('problems' in checked) return { problems: checked.problems };
+    const flow = await createOwnedFlow(
+      { name: checked.name, ownerId: userId, enabled: false, triggerType: checked.triggerType, graph: asJson(checked.graph) },
+      userId,
+    );
+    return { flow };
   });
 
 export const updateFlow = createServerFn({ method: 'POST' })

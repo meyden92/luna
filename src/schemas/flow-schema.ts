@@ -13,28 +13,28 @@ const triggerNodeSchema = z.object({
   }),
 });
 
-const tagNodeSchema = z.object({
+export const tagNodeSchema = z.object({
   id: z.string().min(1),
   type: z.literal('tag'),
   position: flowPositionSchema,
   config: z.object({ tags: z.array(z.string().min(1)).max(20) }),
 });
 
-const privacyNodeSchema = z.object({
+export const privacyNodeSchema = z.object({
   id: z.string().min(1),
   type: z.literal('privacy'),
   position: flowPositionSchema,
   config: z.object({ private: z.boolean() }),
 });
 
-const routeNodeSchema = z.object({
+export const routeNodeSchema = z.object({
   id: z.string().min(1),
   type: z.literal('route-folder'),
   position: flowPositionSchema,
   config: z.object({ folderId: z.string().min(1) }),
 });
 
-const conditionNodeSchema = z.object({
+export const conditionNodeSchema = z.object({
   id: z.string().min(1),
   type: z.literal('condition'),
   position: flowPositionSchema,
@@ -45,7 +45,7 @@ const conditionNodeSchema = z.object({
 });
 
 /** A yes-or-no Question the Assistant answers per image, in the User's own words. */
-const questionNodeSchema = z.object({
+export const questionNodeSchema = z.object({
   id: z.string().min(1),
   type: z.literal('question'),
   position: flowPositionSchema,
@@ -115,6 +115,10 @@ export const createFlowSchema = z.object({
   graph: flowGraphSchema,
   enabled: z.boolean().default(true),
 });
+
+export const SENTENCE_MAX_LENGTH = 500;
+
+export const createFlowFromSentenceSchema = z.object({ sentence: z.string().trim().min(1).max(SENTENCE_MAX_LENGTH) });
 
 export const updateFlowSchema = createFlowSchema.extend({
   id: z.string().min(1),

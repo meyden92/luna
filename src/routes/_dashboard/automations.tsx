@@ -4,6 +4,7 @@ import { Pause, Play, Plus } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { AutomationDetail } from '@/components/automations/AutomationDetail';
+import { AutomationFromSentence } from '@/components/automations/AutomationFromSentence';
 import { AutomationList, type AutomationListItem } from '@/components/automations/AutomationList';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
@@ -121,12 +122,14 @@ function AutomationsPage() {
           graph: toFlowGraph({ trigger: 'upload', steps: [] }),
         },
       }),
-    onSuccess: (row) => {
-      queryClient.setQueryData<FlowRow[]>(FLOWS_KEY, (current) => [row, ...(current ?? [])]);
-      startViewTransition(() => setActiveId(row.id), 'page');
-    },
+    onSuccess: (row) => showCreated(row),
     onError: () => toast('Could not create the automation'),
   });
+
+  const showCreated = (row: FlowRow) => {
+    queryClient.setQueryData<FlowRow[]>(FLOWS_KEY, (current) => [row, ...(current ?? [])]);
+    startViewTransition(() => setActiveId(row.id), 'page');
+  };
 
   /**
    * Deleting retires the flow (`isActive`), which is what drops it from
@@ -184,6 +187,7 @@ function AutomationsPage() {
         onSelect={(id) => startViewTransition(() => setActiveId(id), 'page')}
         onToggle={toggle}
         onCreate={() => create.mutate()}
+        composer={<AutomationFromSentence onCreated={showCreated} />}
       />
       {active && activeFlow ? (
         // Keyed on the automation so switching resets the pane's own state — the

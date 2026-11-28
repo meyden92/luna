@@ -181,12 +181,15 @@ export async function listGallery(ownerId: string, filters: GalleryFilters, hand
       private: file.private,
       size: file.size,
       contentType: file.contentType,
+      originalName: file.originalName,
+      analysis: { description: fileAnalysis.description, text: fileAnalysis.text },
       metadata: { width: fileMetadata.width, height: fileMetadata.height, duration: fileMetadata.duration },
       folder: { id: folder.id, name: folder.name, color: folder.color },
     })
     .from(file)
     .leftJoin(fileMetadata, eq(fileMetadata.fileId, file.id))
     .leftJoin(folder, eq(folder.id, file.folderId))
+    .leftJoin(fileAnalysis, eq(fileAnalysis.fileId, file.id))
     .where(and(...conditions))
     .orderBy(direction(sortColumn), direction(file.id))
     .limit(limit + 1);

@@ -1,15 +1,14 @@
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { type Browser, expect, type Page } from '@playwright/test';
-import { and, eq, inArray } from 'drizzle-orm';
+import { expect } from '@playwright/test';
+import { and, eq } from 'drizzle-orm';
 import { auditLog } from '../../../src/db/schema/admin';
-import { assistantUsage } from '../../../src/db/schema/assistant';
 import { token } from '../../../src/db/schema/auth';
 import { file, fileAnalysis } from '../../../src/db/schema/files';
 import type { TestDb } from '../fixtures/db';
 import { test } from '../fixtures/test';
-import { createUserThroughAdmin, signedInDevice, throwawayUser, userIdOf } from '../utils/admin-users';
 import { assistantRequestContaining, assistantRequestsContaining, steerAssistant } from '../utils/assistant-fake';
+import { assistantUser, deleteAssistantSpend } from '../utils/assistant-user';
 import { cardTitles } from '../utils/files-screen';
 import { untilHydrated } from '../utils/hydration';
 import { openOwnFiles, uniquePrefix, uploadOwnFiles } from '../utils/own-files';
@@ -21,39 +20,9 @@ import { createToken, sharexPost } from '../utils/uploads';
 
 const IMAGE = 'landscape-photo.jpg';
 
-let bookedBy: string[] = [];
-
 test.afterEach(async ({ db }) => {
-  if (bookedBy.length > 0) await db.delete(assistantUsage).where(inArray(assistantUsage.userId, bookedBy));
-  bookedBy = [];
+  await deleteAssistantSpend(db);
 });
-
-/** A new User, signed in on their own page, with the Assistant switch turned on unless `enabled` is false. */
-async function assistantUser(
-  adminPage: Page,
-  browser: Browser,
-  db: TestDb,
-  label: string,
-  enabled = true,
-): Promise<{ page: Page; id: string }> {
-  const account = throwawayUser(label);
-  await adminPage.goto('/admin/users');
-  await createUserThroughAdmin(adminPage, account);
-  const id = await userIdOf(db, account.email);
-  bookedBy.push(id);
-  const page = await signedInDevice(browser, account);
-
-  await page.goto('/settings');
-  const toggle = page.getByRole('switch', { name: 'Analyse new images' });
-  await untilHydrated(toggle);
-  await expect(toggle).not.toBeChecked();
-  if (enabled) {
-    await toggle.click();
-    await expect(page.getByText('Assistant settings saved')).toBeVisible();
-    await expect(toggle).toBeChecked();
-  }
-  return { page, id };
-}
 
 async function fileRow(db: TestDb, id: string) {
   const [row] = await db.select().from(file).where(eq(file.id, id));

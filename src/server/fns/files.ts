@@ -12,7 +12,7 @@ import {
 import { getOwnedFolder } from '@/db/queries/folders';
 import { getPlatformSettings } from '@/db/queries/platform-settings';
 import { getCdnUrl } from '@/libs/runtime-config';
-import { deleteFilesSchema, editFileSchema, moveFilesToFolderSchema } from '@/schemas/file-schema';
+import { deleteFilesSchema, editFileSchema, moveFilesToFolderSchema, restoreOriginalNameSchema } from '@/schemas/file-schema';
 import { userIdFromCtx } from '@/server/middleware/context-helpers';
 import { appMiddleware } from '@/server/server-fn';
 
@@ -88,6 +88,26 @@ export const updateFile = createServerFn({ method: 'POST' })
     );
     if (!result) throw new Error('Not authorized to update this file');
     return { id: result.id, title: result.title ?? '', tags: result.tags ?? '' };
+  });
+
+/**
+ * Takes back the title the file arrived with, which an Analysis replaced, and
+ * forgets it. The title then differs from what the Analysis set, so a later
+ * Analysis leaves it alone.
+ */
+export const restoreOriginalName = createServerFn({ method: 'POST' })
+  .middleware(appMiddleware({ auth: 'user' }))
+  .validator(restoreOriginalNameSchema)
+  .handler(async ({ data, context }): Promise<{ id: string; title: string }> => {
+    const userId = userIdFromCtx(context);
+    const current = await getOwnedFile(data.id, userId);
+    if (!current?.originalName) throw new Error('This file has no original name to restore');
+    const result = await updateOwnedFile(
+      { id: data.id, ownerId: userId, values: { title: current.originalName, originalName: null } },
+      userId,
+    );
+    if (!result) throw new Error('Not authorized to update this file');
+    return { id: result.id, title: result.title };
   });
 
 // Accepts the client-side GalleryFilters shape directly (plus paging) so the

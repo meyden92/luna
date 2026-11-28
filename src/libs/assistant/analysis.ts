@@ -1,6 +1,7 @@
 import { saveFileAnalysis } from '@/db/queries/assistant';
 import { getUserAssistantChoice } from '@/db/queries/auth';
 import { getOwnedFile } from '@/db/queries/files';
+import { publishFileEvent } from '@/libs/file-events';
 import type { Locale } from '@/libs/locales';
 import { analysisFromReply, analysisRequest } from './analyse';
 import { analysisImage } from './analysis-image';
@@ -38,7 +39,19 @@ async function analyseFile(fileId: string, ownerId: string, language: Locale): P
       client.messages.create(analysisRequest(model, { jpeg, language, currentName: file.title })),
     );
     const reply = analysisFromReply(message);
-    await saveFileAnalysis({ fileId, ownerId, reply, language, model: message.model });
+    const analysis = await saveFileAnalysis({ fileId, ownerId, reply, language, model: message.model });
+    if (!analysis) return;
+    // Read back, since the User may have edited the file between the save and now.
+    const current = await getOwnedFile(fileId, ownerId);
+    if (!current) return;
+    publishFileEvent(ownerId, {
+      type: 'file.updated',
+      id: fileId,
+      title: current.title,
+      tags: current.tags,
+      originalName: current.originalName,
+      analysis: { description: analysis.description, text: analysis.text },
+    });
   } catch (error) {
     console.error(`[Assistant] Analysis of file ${fileId} failed:`, error);
   }

@@ -162,6 +162,33 @@
     }
   }
 
+  /* What the Assistant found, under the same rule as the facts above it. */
+  .analysis {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--border);
+  }
+
+  /* Found text keeps its line breaks and breaks wherever it must. */
+  .found {
+    margin: 0;
+    font-size: var(--text-xs);
+    line-height: var(--leading-xs);
+    color: var(--foreground-2);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .originalName {
+    min-width: 0;
+
+    & .hint {
+      overflow-wrap: anywhere;
+    }
+  }
+
   /* Delete sits at the very bottom of the panel, however short the panel is. */
   .footer {
     margin-top: auto;

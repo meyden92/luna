@@ -120,6 +120,9 @@ function normalizeUploadedFile(payload: unknown): GalleryFile | undefined {
     isDeleted: rawFile.isDeleted ?? false,
     size: rawFile.size ?? 0,
     contentType: rawFile.contentType,
+    // Not analysed yet; the file event of an Analysis fills these in.
+    originalName: null,
+    analysis: null,
     metadata: rawFile.metadata,
     folder: rawFile.folder ?? null,
   };

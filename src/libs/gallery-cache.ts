@@ -219,6 +219,21 @@ export function refreshGalleryTotals(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: queryKeys.storage.usage });
 }
 
+/**
+ * Refetches the cached gallery lists and counts that are searches. The server
+ * also searches an image's Analysis, which the cache cannot see, so a file
+ * whose Analysis just landed may have entered or left them.
+ */
+export function refreshSearchedGalleries(queryClient: QueryClient): void {
+  void queryClient.invalidateQueries({
+    queryKey: queryKeys.gallery.all,
+    predicate: ({ queryKey }) => {
+      const filters = (queryKey[1] === 'count' ? queryKey[2] : queryKey[1]) as GalleryFilters | undefined;
+      return Boolean(filters?.search);
+    },
+  });
+}
+
 /** Captures every cached gallery query and returns what puts them back, for an optimistic update's rollback. */
 export function snapshotGalleryCaches(queryClient: QueryClient): () => void {
   const snapshot = queryClient.getQueriesData({ queryKey: queryKeys.gallery.all });

@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { z } from 'zod';
 import { ConfirmDeleteDialog } from '@/components/dashboard/ConfirmDeleteDialog';
 import { FileCard } from '@/components/dashboard/FileCard';
+import { FileEvents } from '@/components/dashboard/FileEvents';
 import { FileGroups } from '@/components/dashboard/FileGroups';
 import { FilesToolbar } from '@/components/dashboard/FilesToolbar';
 import FolderSidebar from '@/components/dashboard/FolderSidebar';
@@ -31,7 +32,7 @@ import { queryKeys } from '@/libs/query-keys';
 import { getCDNImage } from '@/libs/utils';
 import { buildViewUrl } from '@/libs/view-link';
 import { startViewTransition } from '@/libs/view-transition';
-import { deleteFiles, getGalleryCount, setFilePrivacy, updateFile } from '@/server/fns/files';
+import { deleteFiles, getGalleryCount, restoreOriginalName, setFilePrivacy, updateFile } from '@/server/fns/files';
 import type { GalleryFile } from '@/types/project';
 import styles from './dashboard.module.css';
 
@@ -222,6 +223,20 @@ function FilesPage() {
     },
   });
 
+  // Optimistic like the rename, whose field it refills.
+  const { mutate: restoreName } = useMutation({
+    mutationFn: (id: string) => restoreOriginalName({ data: { id } }),
+    onMutate: (id) => {
+      patchGalleryFiles(queryClient, (file) =>
+        file.id === id && file.originalName ? { ...file, title: file.originalName, originalName: null } : file,
+      );
+    },
+    onError: (error) => {
+      toast.error(error.message);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.gallery.all });
+    },
+  });
+
   const directUrlFor = React.useCallback((file: GalleryFile) => getCDNImage(`/${ownerId}/${file.url}`), [ownerId]);
 
   // Stable, like every handler FileCard gets, so its memo holds.
@@ -309,6 +324,8 @@ function FilesPage() {
         tags: file.tags ? file.tags.split(',').filter(Boolean) : [],
         url: file.url,
         ownerId: file.ownerId,
+        originalName: file.originalName,
+        analysis: file.analysis,
       })),
     [filteredFiles],
   );
@@ -318,6 +335,7 @@ function FilesPage() {
 
   return (
     <div className={styles.root}>
+      <FileEvents />
       <FolderSidebar onFormSharesOpen={() => setFormSharesOpen(true)} />
 
       <div className={styles.main}>
@@ -426,6 +444,7 @@ function FilesPage() {
         onVisibilityChange={(fileId, isPrivate) => setVisibility({ fileId, isPrivate })}
         onRename={(fileId, title) => editFile({ id: fileId, title })}
         onTagsChange={(fileId, tags) => editFile({ id: fileId, tags })}
+        onRestoreOriginalName={restoreName}
         renameFileId={renameId}
         onLoadMore={hasNextPage ? fetchNextPage : undefined}
         loadingMore={isFetchingNextPage}

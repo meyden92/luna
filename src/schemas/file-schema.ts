@@ -11,6 +11,8 @@ export const editFileSchema = z.object({
   tags: z.array(z.string().trim().min(1)).optional(),
 });
 
+export const restoreOriginalNameSchema = z.object({ id: z.string() });
+
 export const moveFilesToFolderSchema = z.object({
   fileIds: z.array(z.string()),
   folderId: z.string().nullable(),

@@ -159,7 +159,8 @@ describe.skipIf(!hasDatabase)('a step no file reached', () => {
     );
 
     const [run] = await db.select({ logs: flowRun.logs }).from(flowRun).where(eq(flowRun.flowId, automation.id));
-    expect((run?.logs as FlowLog[]).map((entry) => [entry.nodeId, entry.status])).toEqual([
+    const logs = (run?.logs ?? []) as FlowLog[];
+    expect(logs.map((entry) => [entry.nodeId, entry.status])).toEqual([
       ['c1', 'success'],
       ['t1', 'skipped'],
     ]);

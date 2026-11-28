@@ -9,6 +9,7 @@
  */
 export * from './admin';
 export * from './analytics';
+export * from './assistant';
 export * from './auth';
 export * from './automation';
 export * from './downloads';

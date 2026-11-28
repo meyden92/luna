@@ -53,7 +53,7 @@ parent, which the tests say in a comment where it happens:
 | --- | --- |
 | `FormShareField` | `createFormShare` |
 
-The 12 models in `UNAUDITED_MODELS` are driven too, and asserted to produce
+The 13 models in `UNAUDITED_MODELS` are driven too, and asserted to produce
 nothing. A catch-all at the end asserts that no audit row written during the run
 names an unaudited model at all, so an over-eager port shows up even if no
 individual test happened to drive the write that produced it.
@@ -98,6 +98,7 @@ covered without being removed. A stale gap is a comment lying about the code.
 | `DenylistEntry` | update, delete | Entries are append-only; the admin UI offers neither an edit nor a removal. |
 | `ModerationCase` | delete | Cases are resolved, never removed. `resolveModerationCase` is an update. |
 | `StudioSettings` | delete | A single row, created on its first write and only ever updated. |
+| `AssistantSettings` | delete | Same shape: a single row, created on its first write and only ever updated. |
 
 Three unaudited models have **no writer at all** in any query module, so there is
 nothing to drive: `Account`, `Verification` and `OCRResult`. A test asserts that

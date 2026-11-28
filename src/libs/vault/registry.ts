@@ -6,7 +6,7 @@ import { z } from 'zod';
  * must not import server-only modules.
  */
 
-export type VaultGroup = 'storage' | 'studio' | 'signing' | 'network';
+export type VaultGroup = 'storage' | 'studio' | 'assistant' | 'signing' | 'network';
 
 interface VaultEntryDefinition {
   group: VaultGroup;
@@ -75,6 +75,13 @@ export const VAULT_ENTRIES = {
     secret: true,
     schema: z.string().min(1),
   },
+  ANTHROPIC_API_KEY: {
+    group: 'assistant',
+    label: 'Anthropic key',
+    description: 'Lets the Assistant call Claude. The Assistant also stays off until an admin saves its model and Spending cap.',
+    secret: true,
+    schema: z.string().min(1),
+  },
   RENDITION_SIGNING_SECRET: {
     group: 'signing',
     label: 'Rendition signing secret',
@@ -117,6 +124,7 @@ export const VAULT_NAMES = Object.keys(VAULT_ENTRIES) as VaultName[];
 export const VAULT_GROUPS: { group: VaultGroup; title: string }[] = [
   { group: 'storage', title: 'Storage' },
   { group: 'studio', title: 'Studio' },
+  { group: 'assistant', title: 'Assistant' },
   { group: 'signing', title: 'Signing' },
   { group: 'network', title: 'Network' },
 ];

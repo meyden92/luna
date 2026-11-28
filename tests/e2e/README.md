@@ -105,7 +105,7 @@ Import `test` from `fixtures/test.ts`, not from `@playwright/test`. It provides:
 | `db` | Drizzle on the stack's Postgres. Reads, backdating `file.created_at`, seeding/backdating form shares (`utils/form-shares.ts`), seeding Generations (`admin/studio/templates.spec.ts`), seeding Studio Categories and Models (`utils/studio.ts`), and Templates (`admin/studio/schema-drift.spec.ts`) |
 | `stack` | The `E2E_*` values (base URL, CDN URL, admin credentials, …) |
 
-- A spec that changes a setting every other spec runs under (the Studio's default Budget, Settings → Storage, Limits or Vault) goes into the `instance-wide`
+- A spec that changes a setting every other spec runs under (the Studio's default Budget, Settings → Storage, Limits, Vault or Assistant) goes into the `instance-wide`
   project in `playwright.config.ts` (`INSTANCE_WIDE_SPECS`): it runs after the rest of the suite, and puts the setting back.
 - Specs that change data use the worker user and only assert on items they created,
   found by a title unique to the test. Specs that assert totals use the gallery, quota

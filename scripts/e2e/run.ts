@@ -174,6 +174,7 @@ const composeEnv: Record<string, string> = {
   E2E_FAL_PORT: String(falPort),
   E2E_FAL_KEY: falKey,
   E2E_FAL_BILLING_KEY: `e2e-fake-billing-${secret(16)}`,
+  E2E_ANTHROPIC_API_KEY: `e2e-fake-${secret(16)}`,
   E2E_S3_BUCKET: BUCKET,
   E2E_S3_ACCESS_KEY_ID: s3Credentials.accessKeyId,
   E2E_S3_SECRET_ACCESS_KEY: s3Credentials.secretAccessKey,

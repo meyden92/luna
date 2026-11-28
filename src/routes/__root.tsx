@@ -6,6 +6,7 @@ import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
 import { createRootRouteWithContext, HeadContent, Outlet, Scripts } from '@tanstack/react-router';
 import { TanStackRouterDevtools } from '@tanstack/react-router-devtools';
 import { Suspense } from 'react';
+import { assistantStatusQueryOptions } from '@/components/assistant/assistant-status';
 import { AppShell } from '@/components/layout/AppShell';
 import { AppToaster } from '@/components/layout/app-toaster';
 import { ImpersonationBar } from '@/components/layout/ImpersonationBar';
@@ -43,8 +44,13 @@ export const Route = createRootRouteWithContext<RootRouteContext>()({
         revalidateIfStale: true,
       }),
     ]);
-    // The nav shows the Studio entry and holds its event stream only while it is enabled.
-    if (session?.user?.id) await context.queryClient.ensureQueryData(studioStatusQueryOptions);
+    // The nav shows the Studio entry and holds its event stream only while it is enabled; the Assistant's screens gate the same way.
+    if (session?.user?.id) {
+      await Promise.all([
+        context.queryClient.ensureQueryData(studioStatusQueryOptions),
+        context.queryClient.ensureQueryData(assistantStatusQueryOptions),
+      ]);
+    }
     return { initialTheme, session };
   },
   head: () => ({

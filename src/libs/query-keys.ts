@@ -108,6 +108,12 @@ export const queryKeys = {
     generationsAll: ['studio', 'generations'] as const,
     generations: (filters: Record<string, unknown>) => ['studio', 'generations', filters] as const,
   },
+  assistant: {
+    status: ['assistant', 'status'] as const,
+  },
+  adminAssistant: {
+    settings: ['admin', 'assistant', 'settings'] as const,
+  },
   adminStudio: {
     categories: ['admin', 'studio', 'categories'] as const,
     models: ['admin', 'studio', 'models'] as const,

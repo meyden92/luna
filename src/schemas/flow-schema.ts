@@ -7,7 +7,7 @@ const triggerNodeSchema = z.object({
   type: z.literal('trigger'),
   position: flowPositionSchema,
   config: z.object({
-    triggerType: z.enum(['upload', 'view', 'form-submit', 'schedule', 'manual']),
+    triggerType: z.enum(['upload', 'analysed', 'view', 'form-submit', 'schedule', 'manual']),
   }),
 });
 
@@ -98,7 +98,7 @@ export const flowDraftGraphSchema = z.object({
 
 export const createFlowSchema = z.object({
   name: z.string().min(1).max(120),
-  triggerType: z.enum(['upload', 'view', 'form-submit', 'schedule', 'manual']),
+  triggerType: z.enum(['upload', 'analysed', 'view', 'form-submit', 'schedule', 'manual']),
   graph: flowGraphSchema,
   enabled: z.boolean().default(true),
 });

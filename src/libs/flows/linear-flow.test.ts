@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { createStep, type LinearFlow, orderSteps, summarizeFlow, toFlowGraph, toLinearFlow } from './linear-flow';
+import { flowGraphSchema } from '@/schemas/flow-schema';
+import { asTriggerType, createStep, type LinearFlow, orderSteps, summarizeFlow, toFlowGraph, toLinearFlow } from './linear-flow';
 
 /**
  * The automations screen draws a straight chain, but `flow-schema.ts` stores a
@@ -41,6 +42,14 @@ describe('chain storage', () => {
     expect(reread.steps.map((step) => [step.id, step.config])).toEqual(flow.steps.map((step) => [step.id, step.config]));
   });
 
+  test('keeps the analysed trigger through the stored graph', () => {
+    const analysed: LinearFlow = { ...flow, trigger: 'analysed' };
+    const graph = flowGraphSchema.parse(toFlowGraph(analysed));
+
+    expect(graph.nodes[0]?.config).toEqual({ triggerType: 'analysed' });
+    expect(toLinearFlow(graph, asTriggerType('analysed')).trigger).toBe('analysed');
+  });
+
   test('reads back a step the owner has added but not filled in yet', () => {
     const draft: LinearFlow = { trigger: 'upload', steps: [createStep('condition'), createStep('route-folder')] };
 
@@ -70,6 +79,13 @@ describe('sentence summary', () => {
     expect(sentence).toBe(
       'When **a file is uploaded**, if its file name contains **“screenshot”**, move it to **work**, tag it **screenshot**, done.',
     );
+  });
+
+  test('reads an analysed Automation as a sentence', () => {
+    const { parts, tail } = summarizeFlow({ ...flow, trigger: 'analysed' }, folderName);
+    const sentence = parts.map((part) => `${part.lead}**${part.value}**`).join('') + tail;
+
+    expect(sentence).toStartWith('When **a file is analysed**, if its file name');
   });
 
   test('says nothing happens while the chain is only a trigger', () => {

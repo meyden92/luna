@@ -9,6 +9,7 @@ import {
   MoreHorizontal,
   Play,
   Plus,
+  Sparkles,
   Tag,
   Trash2,
   Upload,
@@ -55,6 +56,7 @@ import { type FolderOption, StepFields, TriggerField } from './StepFields';
 
 const TRIGGER_ICONS: Record<TriggerType, typeof Upload> = {
   upload: Upload,
+  analysed: Sparkles,
   view: Eye,
   'form-submit': ClipboardList,
   schedule: Clock,

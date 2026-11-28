@@ -2,6 +2,7 @@ import { saveFileAnalysis } from '@/db/queries/assistant';
 import { getUserAssistantChoice } from '@/db/queries/auth';
 import { getOwnedFile } from '@/db/queries/files';
 import { publishFileEvent } from '@/libs/file-events';
+import { dispatchFlowTrigger } from '@/libs/flows/run-flow';
 import type { Locale } from '@/libs/locales';
 import { analysisFromReply, analysisRequest } from './analyse';
 import { analysisImage } from './analysis-image';
@@ -52,6 +53,7 @@ async function analyseFile(fileId: string, ownerId: string, language: Locale): P
       originalName: current.originalName,
       analysis: { description: analysis.description, text: analysis.text },
     });
+    void dispatchFlowTrigger('analysed', ownerId, [{ fileId, title: current.title, contentType: current.contentType, tags: current.tags }]);
   } catch (error) {
     console.error(`[Assistant] Analysis of file ${fileId} failed:`, error);
   }

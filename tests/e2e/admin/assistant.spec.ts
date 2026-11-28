@@ -2,8 +2,12 @@ import { expect, type Page } from '@playwright/test';
 import { and, eq } from 'drizzle-orm';
 import { auditLog } from '../../../src/db/schema/admin';
 import { assistantSettings } from '../../../src/db/schema/assistant';
+import { fileAnalysis } from '../../../src/db/schema/files';
 import { test } from '../fixtures/test';
-import { untilHydrated } from '../utils/hydration';
+import { assistantRequestOf, assistantRequestsOf } from '../utils/assistant-fake';
+import { assistantUser, deleteAssistantSpend } from '../utils/assistant-user';
+import { openAccountMenu, untilHydrated } from '../utils/hydration';
+import { uniquePrefix, uploadOwnFiles } from '../utils/own-files';
 
 // The Assistant's choice applies to the whole instance, and a later spec enables the Assistant by picking "No cap" itself,
 // so this file runs in the `instance-wide` project (playwright.config.ts) and leaves the instance as it found it: no choice
@@ -70,5 +74,75 @@ test('the Assistant stays off until a Spending cap is chosen, and the choice sur
   } finally {
     await db.delete(assistantSettings).where(eq(assistantSettings.id, 'default'));
     if (before) await db.insert(assistantSettings).values(before);
+  }
+});
+
+test('a User gets the Assistant controls on the next page after the cap choice, and none before it', async ({ adminPage, db }) => {
+  const [before] = await db.select().from(assistantSettings).where(eq(assistantSettings.id, 'default'));
+  await db.delete(assistantSettings).where(eq(assistantSettings.id, 'default'));
+  // The admin is a User too: this tab has already seen the Assistant off when the admin makes the choice.
+  const userSwitch = adminPage.getByRole('switch', { name: 'Analyse new images' });
+
+  try {
+    await adminPage.goto('/settings');
+    await expect(adminPage.getByRole('heading', { name: 'Uploads & ShareX' })).toBeVisible();
+    await expect(userSwitch).toHaveCount(0);
+
+    await openAssistantSettings(adminPage);
+    const noCap = adminPage.getByRole('button', { name: 'No cap' });
+    await untilHydrated(noCap);
+    await noCap.click();
+    await save(adminPage);
+
+    // Status answers are held back, so a page drawn from the status this tab had before the save would show no switch for a while.
+    await adminPage.route('**/_serverFn/**', async (route) => {
+      const response = await route.fetch();
+      if ((await response.text()).includes('"enabled"')) await new Promise((resolve) => setTimeout(resolve, 3_000));
+      await route.fulfill({ response });
+    });
+    await openAccountMenu(adminPage);
+    await adminPage.getByRole('menuitem', { name: 'Settings' }).click();
+    await expect(adminPage.getByRole('heading', { name: 'Uploads & ShareX' })).toBeVisible({ timeout: 10_000 });
+    await expect(userSwitch).toBeVisible({ timeout: 1_000 });
+    await adminPage.unroute('**/_serverFn/**');
+
+    await adminPage.goto('/settings');
+    await expect(userSwitch).toBeVisible();
+  } finally {
+    await db.delete(assistantSettings).where(eq(assistantSettings.id, 'default'));
+    if (before) await db.insert(assistantSettings).values(before);
+  }
+});
+
+test('without the cap choice nothing is sent, not even for a User whose switch is on', async ({
+  adminPage,
+  browser,
+  db,
+  stack,
+  corpus,
+}) => {
+  test.setTimeout(120_000);
+  const user = await assistantUser(adminPage, browser, db, 'no-choice');
+  const image = corpus.file('landscape-photo.jpg');
+  const [before] = await db.select().from(assistantSettings).where(eq(assistantSettings.id, 'default'));
+  await db.delete(assistantSettings).where(eq(assistantSettings.id, 'default'));
+
+  try {
+    const [withheld] = await uploadOwnFiles(user.page.request, uniquePrefix('no-choice'), [image]);
+    await db.insert(assistantSettings).values(before!);
+
+    // The refusal is decided before the upload answers, so once a later image of the same User has been analysed,
+    // the first one can no longer be on its way.
+    const [sentinel] = await uploadOwnFiles(user.page.request, uniquePrefix('no-choice-sentinel'), [image]);
+    await assistantRequestOf(stack, user.id);
+    await expect
+      .poll(async () => (await db.select().from(fileAnalysis).where(eq(fileAnalysis.fileId, sentinel!.id))).length, { timeout: 60_000 })
+      .toBe(1);
+    expect(await assistantRequestsOf(stack, user.id)).toHaveLength(1);
+    expect(await db.select().from(fileAnalysis).where(eq(fileAnalysis.fileId, withheld!.id))).toEqual([]);
+  } finally {
+    await db.delete(assistantSettings).where(eq(assistantSettings.id, 'default'));
+    if (before) await db.insert(assistantSettings).values(before);
+    await deleteAssistantSpend(db);
   }
 });

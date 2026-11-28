@@ -1,14 +1,11 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { z } from 'zod';
+import { jpegBlock, replyText, structuredRequest } from './request';
 
 /**
- * The ask call behind an Automation's Question: an image and the User's
- * yes-or-no question in, the answer and a one-sentence reason out, as
- * structured output. Only the image and the question go to the vendor, never
- * the file's name or its Analysis, so the answer is the same under every
- * trigger. The request builder and the reply reader are pure; the caller runs
- * the request under the Spending cap.
+ * The ask call behind an Automation's Question: an image and the User's yes-or-no question in, the answer and a reason
+ * out. Only the image and the question go to the vendor, never the Analysis, so the answer is the same under every trigger.
  */
 
 const answerReplySchema = z.object({ answer: z.boolean(), reason: z.string() });
@@ -27,27 +24,11 @@ function askInstructions(question: string): string {
 }
 
 export function askRequest(model: string, input: { jpeg: Buffer; question: string }): Anthropic.MessageCreateParamsNonStreaming {
-  return {
-    model,
-    max_tokens: 16000,
-    output_config: { effort: 'low', format: ANSWER_FORMAT },
-    messages: [
-      {
-        role: 'user',
-        content: [
-          { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: input.jpeg.toString('base64') } },
-          { type: 'text', text: askInstructions(input.question) },
-        ],
-      },
-    ],
-  };
+  return structuredRequest(model, ANSWER_FORMAT, [jpegBlock(input.jpeg), { type: 'text', text: askInstructions(input.question) }]);
 }
 
 /** The reply's answer. Throws unless the reply ended normally. */
 export function answerFromReply(message: Anthropic.Message): AnswerReply {
-  if (message.stop_reason !== 'end_turn') throw new Error(`Question stopped with ${message.stop_reason}`);
-  const text = message.content.find((block) => block.type === 'text');
-  if (!text) throw new Error('Question reply has no text');
-  const reply = ANSWER_FORMAT.parse(text.text);
+  const reply = ANSWER_FORMAT.parse(replyText(message, 'Question'));
   return { answer: reply.answer, reason: reply.reason.trim() };
 }

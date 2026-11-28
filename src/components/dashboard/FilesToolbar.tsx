@@ -102,8 +102,8 @@ function FilesToolbar({
         <InputGroupInput
           ref={searchRef}
           value={query}
-          placeholder="Search by name"
-          aria-label="Search files by name"
+          placeholder="Search files"
+          aria-label="Search files"
           onChange={(event) => onQueryChange(event.target.value)}
         />
         <InputGroupAddon align="inline-end">

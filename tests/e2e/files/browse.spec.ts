@@ -199,7 +199,7 @@ test.describe('Sorts', () => {
 });
 
 test.describe('Search', () => {
-  const search = (page: Page) => page.getByLabel('Search files by name');
+  const search = (page: Page) => page.getByLabel('Search files');
 
   test('matches titles case-insensitively and states the count', async ({ galleryPage, gallery }) => {
     const term = 'PDF';
@@ -248,7 +248,7 @@ test.describe('Empty states', () => {
   test('a search with no hits says so and Clear filters restores the list', async ({ galleryPage, gallery }) => {
     await openFiles(galleryPage);
 
-    await galleryPage.getByLabel('Search files by name').fill('zzz-no-such-file');
+    await galleryPage.getByLabel('Search files').fill('zzz-no-such-file');
 
     await expect(galleryPage.getByText('No files match')).toBeVisible();
     await expect(galleryPage.getByText('Try a different name or file type.')).toBeVisible();
@@ -257,7 +257,7 @@ test.describe('Empty states', () => {
     await galleryPage.getByRole('button', { name: 'Clear filters' }).click();
 
     await expect(galleryPage.getByText('No files match')).toBeHidden();
-    await expect(galleryPage.getByLabel('Search files by name')).toHaveValue('');
+    await expect(galleryPage.getByLabel('Search files')).toHaveValue('');
     await expect(countLine(galleryPage)).toHaveText(fileCount(gallery.files.length));
     await expect(fileCards(galleryPage).first()).toBeVisible();
   });

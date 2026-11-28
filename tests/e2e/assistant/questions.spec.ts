@@ -6,6 +6,7 @@ import type { TestDb } from '../fixtures/db';
 import { test } from '../fixtures/test';
 import { assistantRequestsContaining, assistantRequestsOf, steerAssistant } from '../utils/assistant-fake';
 import { assistantUser, deleteAssistantSpend } from '../utils/assistant-user';
+import { addStep, newAutomation, turnAutomationOn } from '../utils/automations';
 import { clickUntil } from '../utils/hydration';
 import { uniquePrefix, uploadOwnFiles } from '../utils/own-files';
 
@@ -24,25 +25,17 @@ test.afterEach(async ({ db }) => {
 
 /** Builds "when a file is uploaded, if the Assistant answers yes to <question>, add the tag e2e-asked" and turns it on. */
 async function createQuestionRule(page: Page, db: TestDb, rule: { name: string; question: string }): Promise<string> {
-  await page.goto('/automations');
-  await clickUntil(page.getByRole('button', { name: 'New', exact: true }), page.getByRole('button', { name: /New automation/ }).first());
-  const name = page.getByRole('textbox', { name: 'Automation name' });
-  await expect(name).toHaveValue('New automation');
-  await name.fill(rule.name);
-
-  await page.getByRole('button', { name: 'Add step' }).click();
-  await page.getByRole('menuitem', { name: 'Ask the Assistant…' }).click();
+  await newAutomation(page, rule.name);
+  await addStep(page, 'Ask the Assistant…');
   await page.getByRole('textbox', { name: 'Question for the Assistant' }).fill(rule.question);
-  await page.getByRole('button', { name: 'Add step' }).click();
-  await page.getByRole('menuitem', { name: 'Add tags' }).click();
+  await addStep(page, 'Add tags');
   const tagInput = page.getByRole('textbox', { name: 'Add a tag' });
   await tagInput.fill(TAG);
   await tagInput.press('Enter');
   await expect(page.getByRole('button', { name: `Remove ${TAG}` })).toBeVisible();
   await expect(page.getByText(`if the Assistant answers yes to “${rule.question}”`)).toBeVisible();
 
-  await page.getByRole('switch', { name: 'Turn this automation on or off' }).click();
-  await expect(page.getByText('On', { exact: true })).toBeVisible();
+  await turnAutomationOn(page);
 
   let id = '';
   await expect

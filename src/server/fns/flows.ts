@@ -5,8 +5,8 @@ import {
   createOwnedFlow,
   deactivateOwnedFlow,
   getOwnedFlow,
-  listFlowRuns as queryFlowRuns,
   listOwnedFlows,
+  listFlowRuns as queryFlowRuns,
   updateOwnedFlow,
 } from '@/db/queries/flows';
 import { listOwnedFolders } from '@/db/queries/folders';
@@ -60,12 +60,10 @@ export const createFlowFromSentence = createServerFn({ method: 'POST' })
 
     let reply: DraftReply;
     try {
-      const message = await withAssistantSpend('sentence', userId, (client, model, metadata) =>
-        client.messages.create(
-          { ...draftRequest(model, { sentence: data.sentence, folders }), metadata },
-          { timeout: DRAFT_TIMEOUT_MS, maxRetries: 0 },
-        ),
-      );
+      const message = await withAssistantSpend('sentence', userId, (model) => draftRequest(model, { sentence: data.sentence, folders }), {
+        timeout: DRAFT_TIMEOUT_MS,
+        maxRetries: 0,
+      });
       reply = draftFromReply(message);
     } catch (error) {
       // The Assistant being off and its Spending cap carry their own message.

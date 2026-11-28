@@ -1,6 +1,7 @@
 import { saveFileAnalysis } from '@/db/queries/assistant';
 import { getUserAssistantChoice } from '@/db/queries/auth';
 import { getOwnedFile, listOwnedActiveFiles } from '@/db/queries/files';
+import { isHeldByModeration } from '@/db/queries/moderation';
 import { publishFileEvent } from '@/libs/file-events';
 import { dispatchFlowTrigger } from '@/libs/flows/run-flow';
 import type { Locale } from '@/libs/locales';
@@ -36,9 +37,7 @@ async function analyseFile(fileId: string, ownerId: string, language: Locale): P
     const file = await getOwnedFile(fileId, ownerId);
     if (!file || file.isDeleted) return;
     const jpeg = await analysisImage(file);
-    const message = await withAssistantSpend('analysis', ownerId, (client, model, metadata) =>
-      client.messages.create({ ...analysisRequest(model, { jpeg, language }), metadata }),
-    );
+    const message = await withAssistantSpend('analysis', ownerId, (model) => analysisRequest(model, { jpeg, language }));
     const reply = analysisFromReply(message);
     const analysis = await saveFileAnalysis({ fileId, ownerId, reply, language, model: message.model });
     if (!analysis) return;
@@ -113,20 +112,26 @@ export async function queueUploadAnalysis(upload: {
 
 /**
  * Queues the Analysis of the User's own files on their request. Refuses up
- * front when the Assistant is off or the Spending cap is reached. The request
- * overrides the User's switch, the Token's flag and "private at upload" for
- * exactly these files, which is why `assistantMaySend` is not asked. Files
- * that are not images are counted as skipped.
+ * front when the Assistant is off or the Spending cap is reached. Files that
+ * are not images are counted as skipped, files moderation holds as held.
  */
-export async function queueExplicitAnalyses(ownerId: string, fileIds: string[]): Promise<{ queued: number; skipped: number }> {
+export async function queueExplicitAnalyses(
+  ownerId: string,
+  fileIds: string[],
+): Promise<{ queued: number; skipped: number; held: number }> {
   await assertAssistantCanSpend();
   const choice = await getUserAssistantChoice(ownerId);
   if (!choice) throw new Error('Unknown user');
   const files = await listOwnedActiveFiles(fileIds, ownerId);
   const images = files.filter((file) => isAssistantImage(file.contentType));
+  let queued = 0;
   for (const image of images) {
+    if (await isHeldByModeration(image.id)) continue;
+    // How the file was uploaded is not stored, and the User's request overrides it anyway.
+    if (!assistantMaySend({ userSwitch: choice.enabled, tokenAllows: false, privateAtUpload: true, explicit: true })) continue;
     waiting.push(() => analyseFile(image.id, ownerId, choice.language));
+    queued++;
   }
   drain();
-  return { queued: images.length, skipped: files.length - images.length };
+  return { queued, skipped: files.length - images.length, held: images.length - queued };
 }

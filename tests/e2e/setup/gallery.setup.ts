@@ -178,7 +178,7 @@ async function uploadTwoAtATime(request: APIRequestContext, pacer: SharexPacer, 
 /** "Make private" from each file's card menu on the Files screen. */
 async function makePrivate(page: Page, uploads: GalleryUpload[]): Promise<void> {
   await page.goto('/dashboard');
-  const search = page.getByLabel('Search files by name');
+  const search = page.getByLabel('Search files');
   for (const upload of uploads) {
     await search.fill(upload.title);
     const card = page.getByRole('button', { name: upload.title, exact: true });

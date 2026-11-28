@@ -2,13 +2,9 @@ import type Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { z } from 'zod';
 import type { Locale } from '@/libs/locales';
+import { jpegBlock, replyText, structuredRequest } from './request';
 
-/**
- * The analyse call: an image in, a title, keywords, a description and the text
- * found in it out, as structured output. Only the image and the language go to
- * the vendor, never the file's name. The request builder and the reply
- * reader are pure; the caller runs the request under the Spending cap.
- */
+/** The analyse call: an image in, a title, keywords, a description and the text found in it out. Only the image and the language go to the vendor. */
 
 export const ANALYSIS_TITLE_MAX = 80;
 export const ANALYSIS_KEYWORDS_MAX = 6;
@@ -40,28 +36,12 @@ function analysisInstructions(language: Locale): string {
 }
 
 export function analysisRequest(model: string, input: { jpeg: Buffer; language: Locale }): Anthropic.MessageCreateParamsNonStreaming {
-  return {
-    model,
-    max_tokens: 16000,
-    output_config: { effort: 'low', format: ANALYSIS_FORMAT },
-    messages: [
-      {
-        role: 'user',
-        content: [
-          { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: input.jpeg.toString('base64') } },
-          { type: 'text', text: analysisInstructions(input.language) },
-        ],
-      },
-    ],
-  };
+  return structuredRequest(model, ANALYSIS_FORMAT, [jpegBlock(input.jpeg), { type: 'text', text: analysisInstructions(input.language) }]);
 }
 
 /** The reply's Analysis, held to the limits the prompt asks for. Throws unless the reply ended normally. */
 export function analysisFromReply(message: Anthropic.Message): AnalysisReply {
-  if (message.stop_reason !== 'end_turn') throw new Error(`Analysis stopped with ${message.stop_reason}`);
-  const text = message.content.find((block) => block.type === 'text');
-  if (!text) throw new Error('Analysis reply has no text');
-  const reply = ANALYSIS_FORMAT.parse(text.text);
+  const reply = ANALYSIS_FORMAT.parse(replyText(message, 'Analysis'));
   const keywords = reply.keywords
     .map((keyword) =>
       keyword

@@ -9,7 +9,7 @@ import type { TestDb } from '../fixtures/db';
 import { test } from '../fixtures/test';
 import { assistantRequestOf, assistantRequestsOf, steerAssistantUser } from '../utils/assistant-fake';
 import { assistantUser, deleteAssistantSpend } from '../utils/assistant-user';
-import { cardTitles } from '../utils/files-screen';
+import { cardTitles, fileCards } from '../utils/files-screen';
 import { untilHydrated } from '../utils/hydration';
 import { openOwnFiles, uniquePrefix, uploadOwnFiles } from '../utils/own-files';
 import { createToken, sharexPost } from '../utils/uploads';
@@ -152,4 +152,24 @@ test('a failed Analysis leaves the uploaded image as it was', async ({ adminPage
     expect(row).toMatchObject({ title: uploaded.title, tags: 'web-upload', originalName: null });
     expect(await db.select().from(fileAnalysis).where(eq(fileAnalysis.fileId, uploaded.id))).toEqual([]);
   }
+});
+
+test('an image whose Analysis failed is listed under "Not analysed"', async ({ adminPage, browser, db, stack, corpus }) => {
+  const user = await assistantUser(adminPage, browser, db, 'fail-listed');
+  const prefix = uniquePrefix('analysis-fail-listed');
+  await steerAssistantUser(stack, user.id, { status: 400 });
+  const [failed] = await uploadOwnFiles(user.page.request, prefix, [corpus.file(IMAGE)], { titleFor: () => `${prefix} failed.jpg` });
+  await assistantRequestOf(stack, user.id);
+
+  await steerAssistantUser(stack, user.id, { reply: { title: `${prefix} landed`, keywords: [], description: 'Landed.', text: '' } });
+  const [landed] = await uploadOwnFiles(user.page.request, prefix, [corpus.file(IMAGE)], { titleFor: () => `${prefix} other.jpg` });
+  await expect.poll(async () => (await fileRow(db, landed!.id)).title, { timeout: 60_000 }).toBe(`${prefix} landed.jpg`);
+
+  await openOwnFiles(user.page, prefix, 2);
+  const filter = user.page.getByRole('combobox', { name: 'Filter by Analysis' });
+  await untilHydrated(filter);
+  await filter.click();
+  await user.page.getByRole('option', { name: 'Not analysed' }).click();
+  await expect(fileCards(user.page)).toHaveCount(1);
+  expect(await cardTitles(user.page)).toEqual([failed!.title]);
 });

@@ -117,7 +117,7 @@ export const restoreOriginalName = createServerFn({ method: 'POST' })
     return { id: result.id, title: result.title };
   });
 
-/** Analyses the User's own images on request; the answer says how many were queued and how many were not images. */
+/** Analyses the User's own images on request; the answer says how many were queued, were not images, or are held by moderation. */
 export const analyseFiles = createServerFn({ method: 'POST' })
   .middleware(appMiddleware({ auth: 'user' }))
   .validator(analyseFilesSchema)

@@ -1,15 +1,18 @@
 import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { expect, type Page } from '@playwright/test';
-import { eq } from 'drizzle-orm';
+import { and, eq, like } from 'drizzle-orm';
+import { token } from '../../../src/db/schema/auth';
 import { file, fileAnalysis } from '../../../src/db/schema/files';
 import type { TestDb } from '../fixtures/db';
 import { test } from '../fixtures/test';
-import { assistantRequestOf, steerAssistantUser } from '../utils/assistant-fake';
+import { assistantRequestOf, assistantRequestsOf, steerAssistantUser } from '../utils/assistant-fake';
 import { assistantUser, deleteAssistantSpend } from '../utils/assistant-user';
 import { fileCards } from '../utils/files-screen';
 import { clickUntil, untilHydrated } from '../utils/hydration';
 import { cardOf, openOwnFiles, uniquePrefix, uploadOwnFiles } from '../utils/own-files';
 import { previewOf } from '../utils/preview';
+import { createToken, sharexPost } from '../utils/uploads';
 
 // Analysis on request: finding the images without one, "Analyse" from the selection bar and the Preview, and what a
 // second Analysis keeps. Each test makes its own User. The Analysis queue is shared by the whole instance, so the waits are
@@ -137,4 +140,78 @@ test('analysing again keeps a title the User changed, does not bring back a remo
   const row = await fileRow(db, uploaded!.id);
   expect(row.title).toBe(mine);
   expect(row.tags).toBe('web-upload,mine,delta');
+});
+
+test('after Restore, analysing again leaves the restored name alone', async ({ adminPage, browser, db, stack, corpus }) => {
+  const user = await assistantUser(adminPage, browser, db, 'analyse-restored');
+  const prefix = uniquePrefix('analyse-restored');
+  await steerAssistantUser(stack, user.id, {
+    reply: { title: `${prefix} First`, keywords: ['alpha'], description: 'First look.', text: '' },
+  });
+  const [uploaded] = await uploadOwnFiles(user.page.request, prefix, [corpus.file(IMAGE)]);
+  const analysedTitle = `${prefix} First.jpg`;
+  await expect.poll(async () => (await fileRow(db, uploaded!.id)).title, { timeout: 90_000 }).toBe(analysedTitle);
+
+  await user.page.goto(`/dashboard?file=${uploaded!.id}`);
+  const restore = previewOf(user.page, analysedTitle).getByRole('region', { name: 'Analysis' }).getByRole('button', { name: 'Restore' });
+  await untilHydrated(restore);
+  await restore.click();
+  await expect.poll(async () => (await fileRow(db, uploaded!.id)).title).toBe(uploaded!.title);
+
+  await steerAssistantUser(stack, user.id, {
+    reply: { title: `${prefix} Second`, keywords: ['beta'], description: 'Second look.', text: '' },
+  });
+  const again = previewOf(user.page, uploaded!.title)
+    .getByRole('region', { name: 'Analysis' })
+    .getByRole('button', { name: 'Analyse again' });
+  await clickUntil(again, user.page.getByText('Analysing 1 image'));
+  await expect.poll(async () => (await analysisRows(db, uploaded!.id))[0]?.description, { timeout: 90_000 }).toBe('Second look.');
+  expect((await fileRow(db, uploaded!.id)).title).toBe(uploaded!.title);
+});
+
+test('Analyse reaches an image uploaded through a Token that excludes the Assistant', async ({
+  adminPage,
+  browser,
+  db,
+  stack,
+  corpus,
+  playwright,
+}) => {
+  const user = await assistantUser(adminPage, browser, db, 'analyse-token');
+  const prefix = uniquePrefix('analyse-token');
+  await steerAssistantUser(stack, user.id, {
+    reply: { title: `${prefix} Analysed`, keywords: ['harbour'], description: 'A harbour.', text: '' },
+  });
+
+  const tokenName = `${prefix}-token`;
+  const key = await createToken(user.page, tokenName);
+  const allow = user.page.getByRole('switch', { name: `Allow Assistant for ${tokenName}` });
+  await untilHydrated(allow);
+  await allow.click();
+  await expect(allow).not.toBeChecked();
+  await expect
+    .poll(async () => (await db.select({ allow: token.allowAssistant }).from(token).where(eq(token.name, tokenName)))[0]?.allow)
+    .toBe(false);
+  const image = corpus.file(IMAGE);
+  const title = `${prefix} sharex.jpg`;
+  const sharex = await sharexPost(
+    playwright,
+    stack.E2E_BASE_URL,
+    { name: title, mimeType: image.mimeType, buffer: readFileSync(image.path) },
+    { bearer: key },
+  );
+  expect(sharex.status).toBe(200);
+  const [uploaded] = await db
+    .select()
+    .from(file)
+    .where(and(eq(file.ownerId, user.id), like(file.title, `${prefix}%`)));
+  expect(await analysisRows(db, uploaded!.id)).toHaveLength(0);
+
+  await user.page.goto(`/dashboard?file=${uploaded!.id}`);
+  const analyse = previewOf(user.page, uploaded!.title)
+    .getByRole('region', { name: 'Analysis' })
+    .getByRole('button', { name: 'Analyse', exact: true });
+  await clickUntil(analyse, user.page.getByText('Analysing 1 image'));
+  await expect.poll(async () => (await analysisRows(db, uploaded!.id)).length, { timeout: 90_000 }).toBe(1);
+  expect((await assistantRequestsOf(stack, user.id)).length).toBe(1);
 });

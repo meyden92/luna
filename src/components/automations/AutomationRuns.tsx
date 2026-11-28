@@ -4,6 +4,7 @@ import { ChevronRight } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { STEP_LABELS, type StepType } from '@/libs/flows/linear-flow';
+import { queryKeys } from '@/libs/query-keys';
 import { listFlowRuns } from '@/server/fns/flows';
 import styles from './AutomationRuns.module.css';
 
@@ -40,7 +41,7 @@ function RunList({ flowId }: { flowId: string }) {
     isPending,
     isError,
   } = useQuery({
-    queryKey: ['flow-runs', flowId],
+    queryKey: queryKeys.automations.runs(flowId),
     queryFn: () => listFlowRuns({ data: { id: flowId } }),
     staleTime: 0,
   });

@@ -13,36 +13,56 @@ const hasDatabase = Boolean(process.env.DATABASE_URL);
 
 /** Imported lazily; `@/db/client` opens a connection pool at module load. */
 async function loadModules() {
-  const [client, filesSchema, authSchema, adminSchema, automationSchema, uploads, flows, files, runFlow] = await Promise.all([
-    import('@/db/client'),
-    import('@/db/schema/files'),
-    import('@/db/schema/auth'),
-    import('@/db/schema/admin'),
-    import('@/db/schema/automation'),
-    import('@/db/queries/uploads'),
-    import('@/db/queries/flows'),
-    import('@/db/queries/files'),
-    import('./run-flow'),
-  ]);
+  const [client, filesSchema, authSchema, adminSchema, automationSchema, uploads, flows, files, moderation, runFlow, image] =
+    await Promise.all([
+      import('@/db/client'),
+      import('@/db/schema/files'),
+      import('@/db/schema/auth'),
+      import('@/db/schema/admin'),
+      import('@/db/schema/automation'),
+      import('@/db/queries/uploads'),
+      import('@/db/queries/flows'),
+      import('@/db/queries/files'),
+      import('@/db/queries/moderation'),
+      import('./run-flow'),
+      import('@/libs/assistant/analysis-image'),
+    ]);
   return {
     db: client.db,
     file: filesSchema.file,
     user: authSchema.user,
     auditLog: adminSchema.auditLog,
+    moderationCase: adminSchema.moderationCase,
     flow: automationSchema.flow,
     flowRun: automationSchema.flowRun,
     createUploadedFile: uploads.createUploadedFile,
     createOwnedFlow: flows.createOwnedFlow,
     updateOwnedFile: files.updateOwnedFile,
+    quarantineFile: moderation.quarantineFile,
+    resolveModerationCase: moderation.resolveModerationCase,
     runFlow: runFlow.runFlow,
+    analysisImage: image.analysisImage,
   };
 }
 
 type Modules = Awaited<ReturnType<typeof loadModules>>;
 
-const { db, file, user, auditLog, flow, flowRun, createUploadedFile, createOwnedFlow, updateOwnedFile, runFlow } = hasDatabase
-  ? await loadModules()
-  : ({} as Modules);
+const {
+  db,
+  file,
+  user,
+  auditLog,
+  moderationCase,
+  flow,
+  flowRun,
+  createUploadedFile,
+  createOwnedFlow,
+  updateOwnedFile,
+  quarantineFile,
+  resolveModerationCase,
+  runFlow,
+  analysisImage,
+} = hasDatabase ? await loadModules() : ({} as Modules);
 
 const runId = crypto.randomUUID().replace(/-/g, '');
 const ownerId = `run-flow-test-owner-${runId}`;
@@ -55,27 +75,32 @@ afterAll(async () => {
   if (!hasDatabase) return;
   await db.delete(flowRun).where(eq(flowRun.ownerId, ownerId));
   await db.delete(flow).where(eq(flow.ownerId, ownerId));
+  await db.delete(moderationCase).where(eq(moderationCase.uploaderId, ownerId));
   await db.delete(file).where(eq(file.ownerId, ownerId));
   await db.delete(auditLog).where(eq(auditLog.userId, ownerId));
   await db.delete(user).where(eq(user.id, ownerId));
 });
 
+function uploadFixture(name: string) {
+  return createUploadedFile(
+    {
+      ownerId,
+      size: 1024,
+      url: `${runId}-${name}`,
+      title: name,
+      tags: 'web-upload',
+      contentType: 'image/png',
+      privateUpload: false,
+      hashes: { sha256: `${runId}${runId}`.slice(0, 64), md5: runId.slice(0, 32), phash: null },
+      scrubReport: { version: 2 },
+    },
+    ownerId,
+  );
+}
+
 describe.skipIf(!hasDatabase)('tag step', () => {
   test('adds to the tags the file has now, not to the ones its Run started with', async () => {
-    const created = await createUploadedFile(
-      {
-        ownerId,
-        size: 1024,
-        url: `${runId}-fixture.png`,
-        title: 'fixture.png',
-        tags: 'web-upload',
-        contentType: 'image/png',
-        privateUpload: false,
-        hashes: { sha256: `${runId}${runId}`.slice(0, 64), md5: runId.slice(0, 32), phash: null },
-        scrubReport: { version: 2 },
-      },
-      ownerId,
-    );
+    const created = await uploadFixture('fixture.png');
     const automation = await createOwnedFlow(
       {
         name: 'tag',
@@ -99,5 +124,45 @@ describe.skipIf(!hasDatabase)('tag step', () => {
 
     const [stored] = await db.select({ tags: file.tags }).from(file).where(eq(file.id, created.id));
     expect(stored?.tags).toBe('web-upload,harbour,marked');
+  });
+});
+
+describe.skipIf(!hasDatabase)('a file moderation holds', () => {
+  const hold = (fileId: string) =>
+    quarantineFile({ fileId, matchType: 'sha256', matchedEntryId: null, distance: null, uploaderId: ownerId }, ownerId);
+
+  test('fails a Question on it as one that may not be sent, even when its trigger allowed the Assistant', async () => {
+    const held = await uploadFixture('held.png');
+    await hold(held.id);
+    const automation = await createOwnedFlow(
+      {
+        name: 'question',
+        ownerId,
+        enabled: true,
+        triggerType: 'analysed',
+        graph: {
+          nodes: [
+            { id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, config: { triggerType: 'analysed' } },
+            { id: 'q1', type: 'question', position: { x: 0, y: 1 }, config: { question: 'Is this a cat?' } },
+          ],
+          edges: [{ id: 'trigger-q1', from: 'trigger', to: 'q1' }],
+        },
+      },
+      ownerId,
+    );
+
+    await runFlow(automation.id, [{ fileId: held.id, title: held.title, contentType: 'image/png', assistantAllowed: true }], 'analysed');
+
+    const [run] = await db.select({ status: flowRun.status, error: flowRun.error }).from(flowRun).where(eq(flowRun.flowId, automation.id));
+    expect(run).toEqual({ status: 'failed', error: '“held.png” may not be sent to the Assistant: moderation holds it.' });
+  });
+
+  test('gives no image of it to the Assistant while its case is open or escalated', async () => {
+    const held = await uploadFixture('escalated.png');
+    const opened = await hold(held.id);
+    await expect(analysisImage(held)).rejects.toThrow('may not be sent to the Assistant');
+
+    await resolveModerationCase({ id: opened.id, status: 'escalated', reviewerId: null }, ownerId);
+    await expect(analysisImage(held)).rejects.toThrow('may not be sent to the Assistant');
   });
 });

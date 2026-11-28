@@ -113,6 +113,9 @@ export const queryKeys = {
   assistant: {
     status: ['assistant', 'status'] as const,
   },
+  automations: {
+    runs: (flowId: string) => ['flow-runs', flowId] as const,
+  },
   adminAssistant: {
     settings: ['admin', 'assistant', 'settings'] as const,
   },

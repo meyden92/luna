@@ -63,7 +63,7 @@ export async function openCardMenu(page: Page, title: string): Promise<void> {
  */
 export async function openOwnFiles(page: Page, prefix: string, count: number): Promise<void> {
   await page.goto('/dashboard');
-  const search = page.getByLabel('Search files by name');
+  const search = page.getByLabel('Search files');
   await expect(async () => {
     await search.fill(prefix);
     await expect(fileCards(page)).toHaveCount(count, { timeout: 1_500 });

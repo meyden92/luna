@@ -7,7 +7,7 @@ import type { TestDb } from '../fixtures/db';
 import { test } from '../fixtures/test';
 import { steerAssistantUser } from '../utils/assistant-fake';
 import { assistantUser, deleteAssistantSpend } from '../utils/assistant-user';
-import { clickUntil } from '../utils/hydration';
+import { addStep, chooseOption, newAutomation, turnAutomationOn } from '../utils/automations';
 import { createFolderThroughSidebar, folderIdOf, uniquePrefix, uploadOwnFiles } from '../utils/own-files';
 
 // The "A file is analysed" trigger against the fake Anthropic service. Each test makes its own User with the Assistant
@@ -28,32 +28,14 @@ async function createRule(
   db: TestDb,
   rule: { name: string; trigger: 'A file is uploaded' | 'A file is analysed'; keyword: string; folder: string },
 ): Promise<string> {
-  await page.goto('/automations');
-  await clickUntil(page.getByRole('button', { name: 'New', exact: true }), page.getByRole('button', { name: /New automation/ }).first());
-  const name = page.getByRole('textbox', { name: 'Automation name' });
-  await expect(name).toHaveValue('New automation');
-  await name.fill(rule.name);
-
-  await page.getByRole('combobox', { name: 'Trigger' }).click();
-  await page.getByRole('option', { name: rule.trigger }).click();
-
-  await page.getByRole('button', { name: 'Add step' }).click();
-  await page.getByRole('menuitem', { name: 'Only if…' }).click();
-  const field = page.getByRole('combobox', { name: 'Field to check' });
-  // The select ignores a click before React has hydrated it, so open and choose again until it shows the choice.
-  await expect(async () => {
-    await field.click();
-    await page.getByRole('option', { name: 'Tags' }).click({ timeout: 2_000 });
-    await expect(field).toContainText('Tags', { timeout: 1_000 });
-  }).toPass();
+  await newAutomation(page, rule.name);
+  await chooseOption(page, 'Trigger', rule.trigger);
+  await addStep(page, 'Only if…');
+  await chooseOption(page, 'Field to check', 'Tags');
   await page.getByRole('textbox', { name: 'Text to look for' }).fill(rule.keyword);
-  await page.getByRole('button', { name: 'Add step' }).click();
-  await page.getByRole('menuitem', { name: 'Move to folder' }).click();
-  await page.getByRole('combobox', { name: 'Destination folder' }).click();
-  await page.getByRole('option', { name: rule.folder }).click();
-
-  await page.getByRole('switch', { name: 'Turn this automation on or off' }).click();
-  await expect(page.getByText('On', { exact: true })).toBeVisible();
+  await addStep(page, 'Move to folder');
+  await chooseOption(page, 'Destination folder', rule.folder);
+  await turnAutomationOn(page);
 
   let id = '';
   await expect

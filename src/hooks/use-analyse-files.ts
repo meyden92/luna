@@ -2,10 +2,11 @@ import { useMutation } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { analyseFiles } from '@/server/fns/files';
 
-function summary({ queued, skipped }: { queued: number; skipped: number }): string {
+function summary({ queued, skipped, held }: { queued: number; skipped: number; held: number }): string {
   const skippedNote = skipped > 0 ? `, ${skipped} skipped (not ${skipped === 1 ? 'an image' : 'images'})` : '';
-  if (queued === 0) return `Nothing to analyse${skippedNote}`;
-  return `Analysing ${queued} ${queued === 1 ? 'image' : 'images'}${skippedNote}`;
+  const heldNote = held > 0 ? `, ${held} held by moderation` : '';
+  if (queued === 0) return `Nothing to analyse${skippedNote}${heldNote}`;
+  return `Analysing ${queued} ${queued === 1 ? 'image' : 'images'}${skippedNote}${heldNote}`;
 }
 
 /**

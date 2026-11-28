@@ -27,6 +27,16 @@ export type FlowLog = {
   answers?: { fileId: string; title: string; answer: string; reason: string }[];
 };
 
+/** A Question step that stopped partway, with the answers it had recorded by then. */
+class QuestionStepError extends Error {
+  readonly answers: NonNullable<FlowLog['answers']>;
+
+  constructor(message: string, answers: NonNullable<FlowLog['answers']>) {
+    super(message);
+    this.answers = answers;
+  }
+}
+
 export async function dispatchFlowTrigger(triggerType: string, ownerId: string, items: FlowItem[], tokenFlowId?: string | null) {
   const flows = await listTriggerableFlows({ ownerId, triggerType, flowId: tokenFlowId });
 
@@ -127,6 +137,7 @@ async function executeGraph(graph: FlowGraph, items: FlowItem[], ownerId: string
           nodeType: node.type,
           status: 'failed',
           message: error instanceof Error ? error.message : 'Step failed',
+          ...(error instanceof QuestionStepError ? { answers: error.answers } : {}),
         });
         throw error;
       }
@@ -219,18 +230,22 @@ async function executeNode(node: FlowNode, items: FlowItem[], ownerId: string): 
   if (node.type === 'question') {
     const kept: FlowItem[] = [];
     const answers: NonNullable<FlowLog['answers']> = [];
-    for (const item of items) {
-      if (!item.fileId) continue;
-      const file = await getOwnedFile(item.fileId, ownerId);
-      if (!file || file.isDeleted) continue;
-      if (!item.assistantAllowed) {
-        throw new Error(
-          `“${file.title}” may not be sent to the Assistant: analysis is switched off, its Token excludes it, or it was private at upload.`,
-        );
+    try {
+      for (const item of items) {
+        if (!item.fileId) continue;
+        const file = await getOwnedFile(item.fileId, ownerId);
+        if (!file || file.isDeleted) continue;
+        if (!item.assistantAllowed) {
+          throw new Error(
+            `“${file.title}” may not be sent to the Assistant: analysis is switched off, its Token excludes it, or it was private at upload.`,
+          );
+        }
+        const answer = await askAbout(file, node.config.question, ownerId);
+        answers.push({ fileId: file.id, title: file.title, answer: answer.answer ? 'yes' : 'no', reason: answer.reason });
+        if (answer.answer) kept.push(item);
       }
-      const answer = await askAbout(file, node.config.question, ownerId);
-      answers.push({ fileId: file.id, title: file.title, answer: answer.answer ? 'yes' : 'no', reason: answer.reason });
-      if (answer.answer) kept.push(item);
+    } catch (error) {
+      throw new QuestionStepError(error instanceof Error ? error.message : 'Step failed', answers);
     }
     return {
       items: kept,
@@ -247,13 +262,11 @@ async function executeNode(node: FlowNode, items: FlowItem[], ownerId: string): 
   return { items, log: { nodeId: node.id, nodeType: node.type, status: 'skipped', message: 'No action for node.' } };
 }
 
-/** Puts a Question to one image. Throws with the Spending cap's own message, or saying the Assistant gave no answer. */
-async function askAbout(file: { ownerId: string; url: string; title: string }, question: string, ownerId: string) {
+/** Puts a Question to one image. Throws with the Spending cap's or moderation's own message, or saying the Assistant gave no answer. */
+async function askAbout(file: { id: string; ownerId: string; url: string; title: string }, question: string, ownerId: string) {
   const jpeg = await analysisImage(file);
   try {
-    const message = await withAssistantSpend('question', ownerId, (client, model, metadata) =>
-      client.messages.create({ ...askRequest(model, { jpeg, question }), metadata }),
-    );
+    const message = await withAssistantSpend('question', ownerId, (model) => askRequest(model, { jpeg, question }));
     return answerFromReply(message);
   } catch (error) {
     if (error instanceof AssistantCapReachedError) throw error;

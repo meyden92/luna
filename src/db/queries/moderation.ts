@@ -207,6 +207,21 @@ export async function findOpenModerationCase(fileId: string, handle: AuditHandle
   return row;
 }
 
+/** Whether moderation holds the file: a case of it is open or escalated, so it may not leave the server for the Assistant. */
+export async function isHeldByModeration(fileId: string, handle: AuditHandle = db): Promise<boolean> {
+  const [row] = await handle
+    .select({ id: moderationCase.id })
+    .from(moderationCase)
+    .where(
+      and(
+        eq(moderationCase.fileId, fileId),
+        or(statusIs(moderationCase.status, 'quarantined'), statusIs(moderationCase.status, 'escalated')),
+      ),
+    )
+    .limit(1);
+  return Boolean(row);
+}
+
 /**
  * Quarantines a file and opens a moderation case for it, atomically.
  *

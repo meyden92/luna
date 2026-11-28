@@ -45,10 +45,11 @@ export const Route = createRootRouteWithContext<RootRouteContext>()({
       }),
     ]);
     // The nav shows the Studio entry and holds its event stream only while it is enabled; the Assistant's screens gate the same way.
+    // `fetchQuery` waits for a refetch once an admin's save has invalidated the Assistant status, so the next page never renders the old one.
     if (session?.user?.id) {
       await Promise.all([
         context.queryClient.ensureQueryData(studioStatusQueryOptions),
-        context.queryClient.ensureQueryData(assistantStatusQueryOptions),
+        context.queryClient.fetchQuery(assistantStatusQueryOptions),
       ]);
     }
     return { initialTheme, session };

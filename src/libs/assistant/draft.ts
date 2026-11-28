@@ -13,14 +13,9 @@ import {
   routeNodeSchema,
   tagNodeSchema,
 } from '@/schemas/flow-schema';
+import { replyText, structuredRequest } from './request';
 
-/**
- * The draft call: one sentence of the User's in, an Automation or the problems
- * that stop one out, as structured output. Only the sentence and the names and
- * ids of the User's folders go to the vendor. The request builder, the reply
- * reader and the check of the reply are pure; the caller runs the request
- * under the Spending cap.
- */
+/** The draft call: one sentence in, an Automation or the problems that stop one out. Only the sentence and the User's folder names and ids go to the vendor. */
 
 /** The triggers that fire for an Automation, so the only ones a written one may use. */
 const DRAFT_TRIGGERS = ['upload', 'analysed'] as const satisfies readonly TriggerType[];
@@ -97,20 +92,12 @@ export function draftRequest(
   model: string,
   input: { sentence: string; folders: DraftFolder[] },
 ): Anthropic.MessageCreateParamsNonStreaming {
-  return {
-    model,
-    max_tokens: 16000,
-    output_config: { effort: 'low', format: DRAFT_FORMAT },
-    messages: [{ role: 'user', content: draftInstructions(input.sentence, input.folders) }],
-  };
+  return structuredRequest(model, DRAFT_FORMAT, draftInstructions(input.sentence, input.folders));
 }
 
 /** The reply as written. Throws unless the reply ended normally and has the reply's shape. */
 export function draftFromReply(message: Anthropic.Message): DraftReply {
-  if (message.stop_reason !== 'end_turn') throw new Error(`Draft stopped with ${message.stop_reason}`);
-  const text = message.content.find((block) => block.type === 'text');
-  if (!text) throw new Error('Draft reply has no text');
-  return readReplySchema.parse(JSON.parse(text.text));
+  return readReplySchema.parse(JSON.parse(replyText(message, 'Draft')));
 }
 
 export type CheckedDraft = { name: string; triggerType: TriggerType; graph: FlowGraph } | { problems: string[] };

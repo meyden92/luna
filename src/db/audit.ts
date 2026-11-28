@@ -66,7 +66,7 @@ export const AUDITED_MODELS = [
 export type AuditedModel = (typeof AUDITED_MODELS)[number];
 
 /**
- * The 13 models that are deliberately not audited, with the reason. Kept
+ * The 14 models that are deliberately not audited, with the reason. Kept
  * alongside the audited set so #45 can assert both directions: that every
  * audited model produces rows, and that these produce none.
  */
@@ -84,6 +84,7 @@ export const UNAUDITED_MODELS: Record<string, string> = {
   Generation: 'private to the User; admins must not read prompts through the audit log',
   GenerationOutput: 'private to the User; admins must not read Outputs through the audit log',
   AssistantUsage: 'a per-call execution record, not intent',
+  FileAnalysis: 'derived by the Assistant; the title and tags it writes are audited as the File update',
 };
 
 /**

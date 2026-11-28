@@ -1,13 +1,18 @@
 import { and, eq, gte, lt, sql } from 'drizzle-orm';
+import type { AnalysisReply } from '@/libs/assistant/analyse';
+import { applyAnalysis } from '@/libs/assistant/apply-analysis';
 import { assistantModel } from '@/libs/assistant/models';
 import { callCostUsd, spendMonth } from '@/libs/assistant/spend';
+import type { Locale } from '@/libs/locales';
 import { type AuditHandle, writeAuditLog } from '../audit';
 import { db } from '../client';
 import { type AssistantUsageKind, assistantSettings, assistantUsage } from '../schema/assistant';
+import { file, fileAnalysis } from '../schema/files';
+import { updateOwnedFile } from './files';
 
 /**
- * Query module for the Assistant: its settings row, audited, and its usage
- * rows, which are not (see UNAUDITED_MODELS).
+ * Query module for the Assistant: its settings row, audited; its usage rows
+ * and the Analyses of files, which are not (see UNAUDITED_MODELS).
  */
 
 export type AssistantSettings = typeof assistantSettings.$inferSelect;
@@ -72,4 +77,64 @@ export async function assistantSpendUsd(handle: AuditHandle = db, now: Date = ne
     .from(assistantUsage)
     .where(and(gte(assistantUsage.createdAt, from), lt(assistantUsage.createdAt, to)));
   return row?.spentUsd ?? 0;
+}
+
+/**
+ * Writes an Analysis into its file in one transaction: the title and tags
+ * through the audited file update, acting as the owner, and the Analysis row.
+ * The file row stays locked from reading its title to writing the new one, so
+ * an edit by the User in between cannot be overwritten. Returns undefined, and
+ * writes nothing, when the file is gone or deleted.
+ */
+export async function saveFileAnalysis(analysis: {
+  fileId: string;
+  ownerId: string;
+  reply: AnalysisReply;
+  language: Locale;
+  model: string;
+}) {
+  const { fileId, ownerId, reply } = analysis;
+  return db.transaction(async (tx) => {
+    const [current] = await tx
+      .select({ title: file.title, tags: file.tags, originalName: file.originalName, isDeleted: file.isDeleted })
+      .from(file)
+      .where(and(eq(file.id, fileId), eq(file.ownerId, ownerId)))
+      .for('update');
+    if (!current || current.isDeleted) return undefined;
+
+    const [previous] = await tx
+      .select({ setTitle: fileAnalysis.setTitle, setTags: fileAnalysis.setTags })
+      .from(fileAnalysis)
+      .where(eq(fileAnalysis.fileId, fileId));
+    const applied = applyAnalysis({
+      currentTitle: current.title,
+      currentTags: current.tags,
+      currentOriginalName: current.originalName,
+      previous: previous ?? null,
+      reply,
+    });
+
+    if (applied.title !== current.title || applied.tags !== (current.tags ?? '') || applied.originalName !== current.originalName) {
+      await updateOwnedFile(
+        { id: fileId, ownerId, values: { title: applied.title, tags: applied.tags, originalName: applied.originalName } },
+        ownerId,
+        tx,
+      );
+    }
+
+    const values = {
+      description: reply.description,
+      text: reply.text,
+      setTitle: applied.setTitle,
+      setTags: applied.setTags,
+      language: analysis.language,
+      model: analysis.model,
+    };
+    const [row] = await tx
+      .insert(fileAnalysis)
+      .values({ id: crypto.randomUUID(), fileId, ...values })
+      .onConflictDoUpdate({ target: fileAnalysis.fileId, set: { ...values, updatedAt: new Date() } })
+      .returning();
+    return row;
+  });
 }

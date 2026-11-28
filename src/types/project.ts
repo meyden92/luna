@@ -6,7 +6,10 @@ import type { file, fileMetadata } from '@/db/schema/files';
 type File = typeof file.$inferSelect;
 type FileMetadata = typeof fileMetadata.$inferSelect;
 
-export type GalleryFile = Omit<File, 'updatedAt' | 'deletedAt' | 'sha256' | 'md5' | 'phash' | 'scrubReport' | 'moderationStatus'> & {
+export type GalleryFile = Omit<
+  File,
+  'updatedAt' | 'deletedAt' | 'sha256' | 'md5' | 'phash' | 'scrubReport' | 'moderationStatus' | 'originalName'
+> & {
   metadata?: Omit<FileMetadata, 'createdAt' | 'updatedAt' | 'id' | 'fileId'>;
   folder?: {
     id: string;

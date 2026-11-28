@@ -39,7 +39,9 @@ export default defineConfig({
     { name: 'setup', testMatch: /auth\.setup\.ts/, use: browser },
     { name: 'setup-users', testMatch: /users\.setup\.ts/, dependencies: ['setup'], use: browser },
     { name: 'setup-gallery', testMatch: /gallery\.setup\.ts/, dependencies: ['setup-users'], use: browser },
-    { name: 'chromium', dependencies: ['setup-gallery'], testIgnore: INSTANCE_WIDE_SPECS, use: browser },
+    // The admin picks "No cap", so the Assistant exists for every spec.
+    { name: 'setup-assistant', testMatch: /assistant\.setup\.ts/, dependencies: ['setup'], use: browser },
+    { name: 'chromium', dependencies: ['setup-gallery', 'setup-assistant'], testIgnore: INSTANCE_WIDE_SPECS, use: browser },
     // Specs that change instance-wide settings every other spec runs under, once the rest is done.
     { name: 'instance-wide', dependencies: ['chromium'], testMatch: INSTANCE_WIDE_SPECS, use: browser },
   ],

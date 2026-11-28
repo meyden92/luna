@@ -1,4 +1,5 @@
 import { boolean, doublePrecision, index, integer, jsonb, pgTable, text, timestamp, varchar } from 'drizzle-orm/pg-core';
+import { LOCALES } from '../../libs/locales';
 import { user } from './auth';
 import type { JsonValue } from './json';
 
@@ -23,6 +24,8 @@ export const file = pgTable(
     id: text('id').primaryKey(),
     url: text('url').notNull(),
     title: text('title').notNull(),
+    // The title the file arrived with, kept once an Analysis replaces the title.
+    originalName: text('original_name'),
     tags: text('tags'),
     size: integer('size').notNull(),
     private: boolean('private').default(false).notNull(),
@@ -92,6 +95,29 @@ export const fileMetadata = pgTable('file_metadata', {
   duration: integer('duration'),
   width: integer('width'),
   height: integer('height'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+/**
+ * What the Assistant found in an image beyond the title and tags it wrote into
+ * the file: a description and the text in the image, both searchable. `setTitle`
+ * and `setTags` are what that Analysis put into the file, so the next one can
+ * tell its own changes from the User's.
+ */
+export const fileAnalysis = pgTable('file_analysis', {
+  id: text('id').primaryKey(),
+  fileId: text('file_id')
+    .notNull()
+    .unique('file_analysis_fileId_key')
+    .references(() => file.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+  description: text('description').notNull(),
+  text: text('text').notNull(),
+  // Null when the title was the User's and stayed.
+  setTitle: text('set_title'),
+  setTags: jsonb('set_tags').$type<string[]>().notNull(),
+  language: text('language', { enum: LOCALES }).notNull(),
+  model: text('model').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });

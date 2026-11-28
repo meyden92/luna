@@ -21,6 +21,8 @@ export const updateUserProfile = createServerFn({ method: 'POST' })
         isProfilePublic: data.isProfilePublic,
         bio: data.bio,
         description: data.description,
+        assistantEnabled: data.assistantEnabled,
+        assistantLanguage: data.assistantLanguage,
       },
       userId,
     );
@@ -135,6 +137,7 @@ export const updateTokenSettings = createServerFn({ method: 'POST' })
           jpegQuality: data.jpegQuality,
           folderId: data.folderId,
           flowId: data.flowId,
+          allowAssistant: data.allowAssistant,
         },
       },
       userId,

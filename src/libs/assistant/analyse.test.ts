@@ -1,0 +1,52 @@
+import { describe, expect, test } from 'bun:test';
+import type Anthropic from '@anthropic-ai/sdk';
+import { analysisFromReply } from './analyse';
+
+function message(stopReason: Anthropic.StopReason, text: string): Anthropic.Message {
+  return {
+    id: 'msg_test',
+    type: 'message',
+    role: 'assistant',
+    model: 'claude-haiku-5-5',
+    content: [{ type: 'text', text, citations: null }],
+    stop_reason: stopReason,
+    stop_sequence: null,
+    usage: { input_tokens: 10, output_tokens: 10 },
+  } as unknown as Anthropic.Message;
+}
+
+const reply = { title: 'A cat', keywords: ['cat'], description: 'A cat on a sofa.', text: 'MEOW' };
+
+describe('analysisFromReply', () => {
+  test('reads the structured reply of a normal end', () => {
+    expect(analysisFromReply(message('end_turn', JSON.stringify(reply)))).toEqual(reply);
+  });
+
+  test('any other stop is a failure', () => {
+    for (const stop of ['max_tokens', 'refusal', 'pause_turn', 'stop_sequence', 'tool_use'] as const) {
+      expect(() => analysisFromReply(message(stop, JSON.stringify(reply)))).toThrow(stop);
+    }
+  });
+
+  test('a reply that is not the schema is a failure', () => {
+    expect(() => analysisFromReply(message('end_turn', '{"title":"x"}'))).toThrow();
+  });
+
+  test('holds title and keywords to the limits the prompt asks for', () => {
+    const long = analysisFromReply(
+      message(
+        'end_turn',
+        JSON.stringify({
+          title: ` ${'x'.repeat(100)} `,
+          keywords: ['Cat', 'cat', 'red, blue', ' ', 'a', 'b', 'c', 'd', 'e'],
+          description: ' d ',
+          text: ' Ünïcode TEXT ',
+        }),
+      ),
+    );
+    expect(long.title).toHaveLength(80);
+    expect(long.keywords).toEqual(['cat', 'red blue', 'a', 'b', 'c', 'd']);
+    expect(long.description).toBe('d');
+    expect(long.text).toBe('Ünïcode TEXT');
+  });
+});

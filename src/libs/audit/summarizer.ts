@@ -23,6 +23,10 @@ export class Summarizer {
     url: 'URL',
     size: 'file size',
     contentType: 'content type',
+    originalName: 'original name',
+    assistantEnabled: 'Assistant',
+    assistantLanguage: 'Assistant language',
+    allowAssistant: 'Assistant on uploads',
   };
 
   static generateActionSummary(model: string, action: string, changes: FieldChange[], recordId: string): string {

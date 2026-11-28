@@ -484,7 +484,7 @@ describe.skipIf(!hasDatabase)('audited models: account, credentials and administ
       {
         id: created.id,
         userId: ownerId,
-        settings: { compressImage: true, convertToJpeg: false, jpegQuality: 80, folderId: null, flowId: null },
+        settings: { compressImage: true, convertToJpeg: false, jpegQuality: 80, folderId: null, flowId: null, allowAssistant: true },
       },
       ownerId,
     );
@@ -736,6 +736,24 @@ describe.skipIf(!hasDatabase)('unaudited models produce no audit rows', () => {
     const [metadata] = await db.select({ id: M.fileMetadata.id }).from(M.fileMetadata).where(eq(M.fileMetadata.fileId, fixture.fileId));
     if (!metadata) throw new Error('file metadata row missing');
     await expectUnaudited('FileMetadata', metadata.id);
+  });
+
+  test('an Analysis is not audited, though the title and tags it writes are, as a File update', async () => {
+    const analysis = await M.assistantQueries.saveFileAnalysis({
+      fileId: fixture.fileId,
+      ownerId,
+      reply: { title: 'Audited title', keywords: ['audited'], description: 'd', text: 't' },
+      language: 'en',
+      model: 'claude-haiku-5-5',
+    });
+    if (!analysis) throw new Error('file analysis row missing');
+    await expectUnaudited('FileAnalysis', analysis.id);
+    await expectAudited('File', 'update', fixture.fileId);
+    const fileRows = await db
+      .select()
+      .from(auditLog)
+      .where(and(eq(auditLog.recordId, fixture.fileId), eq(auditLog.model, 'File')));
+    expect(JSON.stringify(fileRows)).toContain('Audited title');
   });
 
   test('the analytics writes are not audited', async () => {

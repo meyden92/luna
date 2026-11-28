@@ -4,6 +4,7 @@ import sharp from 'sharp';
 import { createUploadedFile, findOwnedActiveFolderId, releaseUploadedFile } from '@/db/queries/uploads';
 import type { token } from '@/db/schema/auth';
 import type { JsonValue } from '@/db/schema/json';
+import { queueUploadAnalysis } from '@/libs/assistant/analysis';
 import { dispatchFlowTrigger } from '@/libs/flows/run-flow';
 import { inspectMetadata } from '@/libs/metadata-scrubber';
 import { checkModerationGate, createModerationCase } from '@/libs/moderation/hash-gate';
@@ -15,7 +16,7 @@ import { resolveUploadContentType } from '@/libs/upload-content-type';
 /** The Token options that shape a ShareX upload. */
 export type SharexUploadSettings = Pick<
   typeof token.$inferSelect,
-  'compressImage' | 'convertToJpeg' | 'jpegQuality' | 'folderId' | 'flowId'
+  'compressImage' | 'convertToJpeg' | 'jpegQuality' | 'folderId' | 'flowId' | 'allowAssistant'
 >;
 
 function toJpegFilename(fileName: string): string {
@@ -160,6 +161,14 @@ export async function storeSharexUpload(userId: string, settings: SharexUploadSe
     [{ fileId: dbResult.id, title: dbResult.title, contentType: dbResult.contentType, tags: dbResult.tags }],
     settings.flowId,
   );
+  // ShareX has no way to ask for a private upload.
+  void queueUploadAnalysis({
+    fileId: dbResult.id,
+    ownerId: userId,
+    contentType: dbResult.contentType,
+    tokenAllows: settings.allowAssistant,
+    privateAtUpload: false,
+  });
 
   return new Response(
     JSON.stringify({

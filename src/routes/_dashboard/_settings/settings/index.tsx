@@ -1,5 +1,7 @@
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
+import { assistantStatusQueryOptions } from '@/components/assistant/assistant-status';
+import { AssistantPanel } from '@/components/settings/assistant-panel';
 import { SettingsSection } from '@/components/settings/settings-section';
 import { SharexPanel } from '@/components/settings/sharex-panel';
 import { UploadDefaultsPanel } from '@/components/settings/upload-defaults-panel';
@@ -15,6 +17,7 @@ export const Route = createFileRoute('/_dashboard/_settings/settings/')({
 
 function SettingsUploadsPage() {
   const { data: settings } = useSuspenseQuery(settingsOverviewQuery);
+  const { data: assistant } = useSuspenseQuery(assistantStatusQueryOptions);
   const { data: folders = [] } = useQuery<{ id: string; name: string }[]>({
     queryKey: queryKeys.folders.all,
     queryFn: async () => listFolders() as Promise<{ id: string; name: string }[]>,
@@ -34,7 +37,14 @@ function SettingsUploadsPage() {
       <UploadDefaultsPanel
         tokens={settings.tokens}
         folders={folders}
+        assistantEnabled={assistant.enabled}
       />
+      {assistant.enabled && (
+        <AssistantPanel
+          enabled={settings.assistantEnabled}
+          language={settings.assistantLanguage}
+        />
+      )}
     </SettingsSection>
   );
 }

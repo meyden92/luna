@@ -26,6 +26,8 @@ export const STACK_ENV_KEYS = [
   'E2E_FAL_URL',
   /** The dummy key the app and the fake share. */
   'E2E_FAL_KEY',
+  /** The fake Anthropic service on its published port, `http://127.0.0.1:<port>`, for its `/__control/*` hooks. */
+  'E2E_ASSISTANT_URL',
 ] as const;
 
 export type StackEnvKey = (typeof STACK_ENV_KEYS)[number];

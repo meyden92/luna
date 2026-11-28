@@ -1,8 +1,8 @@
 import type { SQL } from 'drizzle-orm';
-import { and, asc, count, desc, eq, gte, ilike, inArray, isNull, lte, not, or, sql, sum } from 'drizzle-orm';
+import { and, asc, count, desc, eq, exists, gte, ilike, inArray, isNull, lte, not, or, sql, sum } from 'drizzle-orm';
 import { type AuditHandle, updatedPairs, writeAuditLog, writeAuditLogs } from '../audit';
 import { db, type Tx } from '../client';
-import { file, fileMetadata, folder } from '../schema/files';
+import { file, fileAnalysis, fileMetadata, folder } from '../schema/files';
 import { generation, generationOutput } from '../schema/studio';
 import { containsInsensitive } from './like';
 import { ensureStorageQuotaAvailable } from './storage';
@@ -89,7 +89,16 @@ function galleryConditions(ownerId: string, filters: GalleryFilters): (SQL | und
   else if (excludeFoldered) conditions.push(sql`${file.folderId} IS NULL`);
 
   if (search) {
-    conditions.push(or(containsInsensitive(file.title, search), containsInsensitive(file.tags, search)));
+    const analysisMatches = db
+      .select({ one: sql`1` })
+      .from(fileAnalysis)
+      .where(
+        and(
+          eq(fileAnalysis.fileId, file.id),
+          or(containsInsensitive(fileAnalysis.description, search), containsInsensitive(fileAnalysis.text, search)),
+        ),
+      );
+    conditions.push(or(containsInsensitive(file.title, search), containsInsensitive(file.tags, search), exists(analysisMatches)));
   }
   if (startDate) conditions.push(gte(file.createdAt, new Date(startDate)));
   if (endDate) conditions.push(lte(file.createdAt, new Date(endDate)));

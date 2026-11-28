@@ -2,6 +2,7 @@ import { listOwnedActiveFiles, moveFilesToFolder, updateOwnedFile } from '@/db/q
 import { completeFlowRun, createFlowRun, getFlow, listTriggerableFlows } from '@/db/queries/flows';
 import { getOwnedFolder } from '@/db/queries/folders';
 import type { JsonValue } from '@/db/schema/json';
+import { mergeTags } from '@/libs/file-tags';
 import { fileS3Key, setObjectPrivacy } from '@/libs/S3Helper';
 import { type FlowGraph, type FlowNode, flowGraphSchema } from '@/schemas/flow-schema';
 
@@ -209,15 +210,4 @@ async function executeNode(node: FlowNode, items: FlowItem[], ownerId: string): 
   }
 
   return { items, log: { nodeId: node.id, nodeType: node.type, status: 'skipped', message: 'No action for node.' } };
-}
-
-function mergeTags(existing: string | null | undefined, tags: string[]): string {
-  const set = new Set(
-    (existing ?? '')
-      .split(',')
-      .map((tag) => tag.trim())
-      .filter(Boolean),
-  );
-  for (const tag of tags) set.add(tag);
-  return Array.from(set).join(',');
 }

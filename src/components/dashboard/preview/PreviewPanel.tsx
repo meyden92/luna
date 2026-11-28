@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Copy, Download, ExternalLink, Link2, Trash2, Undo2, X } from 'lucide-react';
+import { Copy, Download, ExternalLink, Link2, ScanSearch, Trash2, Undo2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef } from 'react';
 import { assistantStatusQueryOptions } from '@/components/assistant/assistant-status';
 import { Button } from '@/components/ui/button';
@@ -29,6 +29,7 @@ type PreviewPanelProps = {
   onRename: (fileId: string, title: string) => void;
   onTagsChange: (fileId: string, tags: string[]) => void;
   onRestoreOriginalName: (fileId: string) => void;
+  onAnalyse: (fileId: string) => void;
   /** Focuses and selects the name field, for the card menu's "Rename". */
   autoFocusName: boolean;
 };
@@ -48,6 +49,7 @@ export function PreviewPanel({
   onRename,
   onTagsChange,
   onRestoreOriginalName,
+  onAnalyse,
   autoFocusName,
 }: PreviewPanelProps) {
   const { data: assistant } = useQuery(assistantStatusQueryOptions);
@@ -221,14 +223,24 @@ export function PreviewPanel({
         <dd>{uploadedLabel}</dd>
       </dl>
 
-      {assistant?.enabled && file.analysis && (
+      {assistant?.enabled && (file.analysis || isImage) && (
         <section
           className={styles.analysis}
           aria-label="Analysis"
         >
-          <span className={styles.fieldLabel}>Analysis</span>
-          <p className={styles.found}>{file.analysis.description}</p>
-          {file.analysis.text && (
+          <div className={styles.row}>
+            <span className={styles.fieldLabel}>Analysis</span>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => onAnalyse(file.id)}
+            >
+              <ScanSearch />
+              {file.analysis ? 'Analyse again' : 'Analyse'}
+            </Button>
+          </div>
+          {file.analysis && <p className={styles.found}>{file.analysis.description}</p>}
+          {file.analysis?.text && (
             <>
               <div className={styles.row}>
                 <span className={styles.fieldLabel}>Text in the image</span>

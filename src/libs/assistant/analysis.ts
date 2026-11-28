@@ -1,12 +1,12 @@
 import { saveFileAnalysis } from '@/db/queries/assistant';
 import { getUserAssistantChoice } from '@/db/queries/auth';
-import { getOwnedFile } from '@/db/queries/files';
+import { getOwnedFile, listOwnedActiveFiles } from '@/db/queries/files';
 import { publishFileEvent } from '@/libs/file-events';
 import { dispatchFlowTrigger } from '@/libs/flows/run-flow';
 import type { Locale } from '@/libs/locales';
 import { analysisFromReply, analysisRequest } from './analyse';
 import { analysisImage } from './analysis-image';
-import { isAssistantEnabled, withAssistantSpend } from './config';
+import { assertAssistantCanSpend, isAssistantEnabled, withAssistantSpend } from './config';
 import { assistantMaySend, isAssistantImage } from './may-send';
 
 /**
@@ -109,4 +109,24 @@ export async function queueUploadAnalysis(upload: {
   } catch (error) {
     console.error(`[Assistant] Could not queue the Analysis of file ${upload.fileId}:`, error);
   }
+}
+
+/**
+ * Queues the Analysis of the User's own files on their request. Refuses up
+ * front when the Assistant is off or the Spending cap is reached. The request
+ * overrides the User's switch, the Token's flag and "private at upload" for
+ * exactly these files, which is why `assistantMaySend` is not asked. Files
+ * that are not images are counted as skipped.
+ */
+export async function queueExplicitAnalyses(ownerId: string, fileIds: string[]): Promise<{ queued: number; skipped: number }> {
+  await assertAssistantCanSpend();
+  const choice = await getUserAssistantChoice(ownerId);
+  if (!choice) throw new Error('Unknown user');
+  const files = await listOwnedActiveFiles(fileIds, ownerId);
+  const images = files.filter((file) => isAssistantImage(file.contentType));
+  for (const image of images) {
+    waiting.push(() => analyseFile(image.id, ownerId, choice.language));
+  }
+  drain();
+  return { queued: images.length, skipped: files.length - images.length };
 }

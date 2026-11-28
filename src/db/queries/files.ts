@@ -1,5 +1,5 @@
 import type { SQL } from 'drizzle-orm';
-import { and, asc, count, desc, eq, exists, gte, ilike, inArray, isNull, lte, not, or, sql, sum } from 'drizzle-orm';
+import { and, asc, count, desc, eq, exists, gte, ilike, inArray, isNull, lte, not, notExists, or, sql, sum } from 'drizzle-orm';
 import { mergeTags } from '@/libs/file-tags';
 import { type AuditHandle, updatedPairs, writeAuditLog, writeAuditLogs } from '../audit';
 import { db, type Tx } from '../client';
@@ -58,6 +58,8 @@ export type GalleryFilters = {
   fileTypeOperator?: 'is' | 'is not';
   folderId?: string | null;
   privacy?: 'public' | 'private';
+  /** Only images that have no Analysis. */
+  analysis?: 'missing';
   tags?: string[];
   tagsOperator?: 'is' | 'is not' | 'one of' | 'none of';
   excludeFoldered?: boolean;
@@ -82,7 +84,8 @@ const SORT_COLUMNS = {
  * and negation the relational `where` DSL cannot express.
  */
 function galleryConditions(ownerId: string, filters: GalleryFilters): (SQL | undefined)[] {
-  const { search, startDate, endDate, fileType, fileTypeOperator, folderId, privacy, tags, tagsOperator, excludeFoldered } = filters;
+  const { search, startDate, endDate, fileType, fileTypeOperator, folderId, privacy, analysis, tags, tagsOperator, excludeFoldered } =
+    filters;
 
   const conditions: (SQL | undefined)[] = [eq(file.ownerId, ownerId), eq(file.isDeleted, false)];
 
@@ -119,6 +122,13 @@ function galleryConditions(ownerId: string, filters: GalleryFilters): (SQL | und
   }
 
   if (privacy) conditions.push(eq(file.private, privacy === 'private'));
+
+  if (analysis === 'missing') {
+    conditions.push(
+      ilike(file.contentType, 'image/%'),
+      notExists(db.select({ one: sql`1` }).from(fileAnalysis).where(eq(fileAnalysis.fileId, file.id))),
+    );
+  }
 
   const tagList = (tags ?? []).map((tag) => tag.trim()).filter(Boolean);
   if (tagList.length > 0) {

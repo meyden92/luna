@@ -13,6 +13,10 @@ export const editFileSchema = z.object({
 
 export const restoreOriginalNameSchema = z.object({ id: z.string() });
 
+export const analyseFilesSchema = z.object({
+  ids: z.array(z.string()).min(1).max(500),
+});
+
 export const moveFilesToFolderSchema = z.object({
   fileIds: z.array(z.string()),
   folderId: z.string().nullable(),

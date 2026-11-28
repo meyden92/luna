@@ -6,7 +6,7 @@ import { Segmented, type SegmentedItem } from '@/components/ui/segmented';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import type { FilesSort, FilesType } from '@/hooks/stores/use-gallery-filters';
+import type { FilesAnalysis, FilesSort, FilesType } from '@/hooks/stores/use-gallery-filters';
 import type { GalleryLayout, GallerySize } from '@/hooks/stores/use-gallery-view';
 import styles from './FilesToolbar.module.css';
 
@@ -29,11 +29,20 @@ const SORT_ITEMS = [
   { value: 'largest', label: 'Largest first' },
 ] as const satisfies readonly { value: FilesSort; label: string }[];
 
+const ANALYSIS_ITEMS = [
+  { value: 'all', label: 'All analysis' },
+  { value: 'missing', label: 'Not analysed' },
+] as const satisfies readonly { value: FilesAnalysis; label: string }[];
+
 type FilesToolbarProps = {
   query: string;
   onQueryChange: (query: string) => void;
   type: FilesType;
   onTypeChange: (type: FilesType) => void;
+  /** The Analysis filter is offered only while the Assistant is enabled. */
+  showAnalysis: boolean;
+  analysis: FilesAnalysis;
+  onAnalysisChange: (analysis: FilesAnalysis) => void;
   sort: FilesSort;
   onSortChange: (sort: FilesSort) => void;
   layout: GalleryLayout;
@@ -58,6 +67,9 @@ function FilesToolbar({
   onQueryChange,
   type,
   onTypeChange,
+  showAnalysis,
+  analysis,
+  onAnalysisChange,
   sort,
   onSortChange,
   layout,
@@ -106,6 +118,31 @@ function FilesToolbar({
         value={type}
         onValueChange={onTypeChange}
       />
+
+      {showAnalysis && (
+        <Select
+          items={ANALYSIS_ITEMS}
+          value={analysis}
+          onValueChange={(value) => onAnalysisChange(value as FilesAnalysis)}
+        >
+          <SelectTrigger
+            size="sm"
+            aria-label="Filter by Analysis"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {ANALYSIS_ITEMS.map((item) => (
+              <SelectItem
+                key={item.value}
+                value={item.value}
+              >
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
 
       <div className={styles.end}>
         <Select

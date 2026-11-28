@@ -39,6 +39,17 @@ export class AssistantCapReachedError extends UserFacingError {
   }
 }
 
+/**
+ * Refuses up front when the Assistant is off or this month's Spending cap is
+ * reached, so a request for many images fails once instead of once per image.
+ */
+export async function assertAssistantCanSpend(): Promise<void> {
+  const settings = await getAssistantSettings();
+  if (!settings || !getConfig('ANTHROPIC_API_KEY')) throw new AssistantDisabledError();
+  const refusal = spendingCapRefusal(spendingCapState(settings.spendingCapUsd, await assistantSpendUsd()));
+  if (refusal) throw new AssistantCapReachedError(refusal);
+}
+
 let cached: { version: number; client: Anthropic } | undefined;
 
 /** The Anthropic client for this instance's current key and host. Throws while the key is missing. */

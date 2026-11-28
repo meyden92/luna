@@ -13,6 +13,8 @@ export interface GalleryFilters {
   fileTypeOperator?: 'is' | 'is not';
   folderId?: string | null;
   privacy?: 'public' | 'private';
+  /** Only images that have no Analysis. */
+  analysis?: 'missing';
   tags?: string[];
   tagsOperator?: 'is' | 'is not' | 'one of' | 'none of';
   excludeFoldered?: boolean;

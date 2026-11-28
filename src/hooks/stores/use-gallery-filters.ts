@@ -11,6 +11,9 @@ export type FilesScope = '*' | null | (string & {});
 /** The toolbar's type filter. "Documents" means none of the other three. */
 export type FilesType = 'all' | 'image' | 'video' | 'audio' | 'file';
 
+/** The toolbar's Analysis filter: every file, or only the images the Assistant has not analysed. */
+export type FilesAnalysis = 'all' | 'missing';
+
 /**
  * The toolbar offers four orderings rather than a field and a direction,
  * because "Largest first" is one decision, not two.
@@ -28,12 +31,14 @@ interface GalleryFiltersState {
   scope: FilesScope;
   query: string;
   type: FilesType;
+  analysis: FilesAnalysis;
   sort: FilesSort;
   setScope: (scope: FilesScope) => void;
   setQuery: (query: string) => void;
   setType: (type: FilesType) => void;
+  setAnalysis: (analysis: FilesAnalysis) => void;
   setSort: (sort: FilesSort) => void;
-  /** Back to every file, no search and no type filter. The empty state's button. */
+  /** Back to every file, no search and no type or Analysis filter. The empty state's button. */
   clear: () => void;
 }
 
@@ -48,19 +53,22 @@ export const useGalleryFilters = create<GalleryFiltersState>((set) => ({
   scope: '*',
   query: '',
   type: 'all',
+  analysis: 'all',
   sort: 'newest',
   setScope: (scope) => set({ scope }),
   setQuery: (query) => set({ query }),
   setType: (type) => set({ type }),
+  setAnalysis: (analysis) => set({ analysis }),
   setSort: (sort) => set({ sort }),
-  clear: () => set({ scope: '*', query: '', type: 'all' }),
+  clear: () => set({ scope: '*', query: '', type: 'all', analysis: 'all' }),
 }));
 
 /** The scope and filters as the gallery query expects them. */
-export function toGalleryFilters(state: Pick<GalleryFiltersState, 'scope' | 'query' | 'type' | 'sort'>): GalleryFilters {
+export function toGalleryFilters(state: Pick<GalleryFiltersState, 'scope' | 'query' | 'type' | 'analysis' | 'sort'>): GalleryFilters {
   return {
     search: state.query.trim() || undefined,
     fileType: state.type === 'all' ? undefined : state.type,
+    analysis: state.analysis === 'missing' ? 'missing' : undefined,
     folderId: typeof state.scope === 'string' && state.scope !== '*' ? state.scope : undefined,
     // "Not in a folder" is the null scope; '*' places no folder condition at all.
     excludeFoldered: state.scope === null ? true : undefined,

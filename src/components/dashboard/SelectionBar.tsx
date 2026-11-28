@@ -1,6 +1,8 @@
-import { Download, FolderInput, Link2, Trash2, X } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { Download, FolderInput, Link2, ScanSearch, Trash2, X } from 'lucide-react';
 import * as React from 'react';
 import { toast } from 'sonner';
+import { assistantStatusQueryOptions } from '@/components/assistant/assistant-status';
 import MoveToFolderMenu from '@/components/dashboard/MoveToFolderMenu';
 import { AnimatedCount } from '@/components/ui/animated-count';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -15,6 +17,7 @@ type SelectionBarProps = {
   links: string[];
   onClear: () => void;
   onDelete: () => void;
+  onAnalyse: () => void;
 };
 
 /**
@@ -24,7 +27,8 @@ type SelectionBarProps = {
  * sidebar does not push it visually off-centre, and its colours are inverted —
  * it is a temporary mode, and it should not read as part of the page.
  */
-function SelectionBar({ fileIds, links, onClear, onDelete }: SelectionBarProps) {
+function SelectionBar({ fileIds, links, onClear, onDelete, onAnalyse }: SelectionBarProps) {
+  const { data: assistant } = useQuery(assistantStatusQueryOptions);
   const clipboard = useClipboard();
   const [preparing, setPreparing] = React.useState(false);
 
@@ -109,6 +113,17 @@ function SelectionBar({ fileIds, links, onClear, onDelete }: SelectionBarProps) 
           />
         </DropdownMenuContent>
       </DropdownMenu>
+
+      {assistant?.enabled && (
+        <button
+          type="button"
+          className={styles.action}
+          onClick={onAnalyse}
+        >
+          <ScanSearch size={14} />
+          Analyse
+        </button>
+      )}
 
       <span
         aria-hidden

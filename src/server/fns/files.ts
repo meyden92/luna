@@ -11,8 +11,15 @@ import {
 } from '@/db/queries/files';
 import { getOwnedFolder } from '@/db/queries/folders';
 import { getPlatformSettings } from '@/db/queries/platform-settings';
+import { queueExplicitAnalyses } from '@/libs/assistant/analysis';
 import { getCdnUrl } from '@/libs/runtime-config';
-import { deleteFilesSchema, editFileSchema, moveFilesToFolderSchema, restoreOriginalNameSchema } from '@/schemas/file-schema';
+import {
+  analyseFilesSchema,
+  deleteFilesSchema,
+  editFileSchema,
+  moveFilesToFolderSchema,
+  restoreOriginalNameSchema,
+} from '@/schemas/file-schema';
 import { userIdFromCtx } from '@/server/middleware/context-helpers';
 import { appMiddleware } from '@/server/server-fn';
 
@@ -110,6 +117,12 @@ export const restoreOriginalName = createServerFn({ method: 'POST' })
     return { id: result.id, title: result.title };
   });
 
+/** Analyses the User's own images on request; the answer says how many were queued and how many were not images. */
+export const analyseFiles = createServerFn({ method: 'POST' })
+  .middleware(appMiddleware({ auth: 'user' }))
+  .validator(analyseFilesSchema)
+  .handler(async ({ data, context }) => queueExplicitAnalyses(userIdFromCtx(context), data.ids));
+
 // Accepts the client-side GalleryFilters shape directly (plus paging) so the
 // filter semantics live in one place — here.
 const galleryQuerySchema = z.object({
@@ -122,6 +135,7 @@ const galleryQuerySchema = z.object({
   fileTypeOperator: z.enum(['is', 'is not']).optional(),
   folderId: z.string().nullish(),
   privacy: z.enum(['public', 'private']).optional(),
+  analysis: z.literal('missing').optional(),
   tags: z.array(z.string()).optional(),
   tagsOperator: z.enum(['is', 'is not', 'one of', 'none of']).optional(),
   excludeFoldered: z.boolean().optional(),

@@ -113,6 +113,7 @@ Import `test` from `fixtures/test.ts`, not from `@playwright/test`. It provides:
 
 - A spec that changes a setting every other spec runs under (the Studio's default Budget, Settings → Storage, Limits, Vault or Assistant) goes into the `instance-wide`
   project in `playwright.config.ts` (`INSTANCE_WIDE_SPECS`): it runs after the rest of the suite, and puts the setting back.
+  `assistant/analyse-cap.spec.ts` is one: it sets the Spending cap and a month's spend to see Analyse refused.
 - Specs that change data use the worker user and only assert on items they created,
   found by a title unique to the test. Specs that assert totals use the gallery, quota
   or empty user.

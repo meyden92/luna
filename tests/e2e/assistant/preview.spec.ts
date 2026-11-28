@@ -71,7 +71,10 @@ test('the Preview shows the Analysis live, copies the found text, and Restore br
   await user.page.goto(`/dashboard?file=${uploaded!.id}`);
   const unanalysed = previewOf(user.page, uploaded!.title);
   await expect(unanalysed).toBeVisible();
-  await expect(unanalysed.getByRole('region', { name: 'Analysis' })).toHaveCount(0);
+  // No Analysis yet: the section offers only "Analyse".
+  const offer = unanalysed.getByRole('region', { name: 'Analysis' });
+  await expect(offer.getByRole('button', { name: 'Analyse', exact: true })).toBeVisible();
+  await expect(offer.getByRole('button', { name: 'Restore' })).toHaveCount(0);
 
   const preview = previewOf(user.page, found.analysedTitle);
   await expect(preview).toBeVisible({ timeout: 60_000 });

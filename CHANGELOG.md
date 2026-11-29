@@ -2,6 +2,64 @@
 
 Every LunaShare release, newest first. Entries up to v4.7.0 were rewritten from their GitHub releases, or from the tag message where no release exists.
 
+## v4.10.0 (2026-11-29)
+
+**The One Where Your Files Finally Get Someone Who Looks at Them**
+
+Your uploads called: they're tired of being named `Bildschirmfoto 2026-11-29 um 00.46.34.png`. This release brings the Assistant, a Claude-powered helper that looks at your images, gives meaningless names a real title, tags them the way you'd search for them, and can answer yes-or-no Questions inside your Automations. It stays off until an admin sets it up and you switch it on yourself. Also in this release: the Studio got a makeover and we squashed a pile of bugs.
+
+### ✨ New
+
+🔑 **An Assistant, but on a leash.** **Admin → Settings → Assistant** turns it on: put an Anthropic key into the Vault (`ANTHROPIC_API_KEY`), pick a model (Haiku 5.5 is the default, Sonnet 5.5 and Opus 5.5 are there if you're feeling fancy) and set a monthly **Spending cap**, or explicitly choose "No cap". No key and no cap decision means no Assistant. The page shows what this month has cost so far, and once the cap is reached, the Assistant stops until the next month.
+
+🧐 **Images that describe themselves.** Switch on **Settings → Assistant → Analyse new images** and every new image gets an Analysis: tags, a description and the text found in it, all searchable from **Search files**. Tags name where the image comes from (`zap-hosting`, `claude console`) and what it is about, at most 10 of them, in the language you pick there. Names that say nothing (`Screenshot …`, `Bildschirmfoto … um …`, `image.png`, pure dates) get a short title. Names that do say something (`IMG_0774`, `Dramatic Red 1`, ShareX's `eso64_….png`) stay, and go along as a hint. The old name is never lost: the Preview's Analysis section has **Restore Original name**.
+
+🔎 **Catch up on the backlog.** The new **Not analysed** filter in Files lists images without an Analysis, **Analyse** in the selection bar sends them in a batch, and the Preview has **Analyse** / **Analyse again**. ShareX tokens get their own "may use the Assistant" switch, and private uploads are never sent.
+
+🤖 **Automations that ask before they act.** The new trigger **A file is analysed** and the **Question** step ("Does this image show an invoice?") let an Automation decide by what's actually in the picture. Every Run now has a **Runs** section that shows each step, plus the Assistant's answer and its reason.
+
+✍️ **Describe it, don't build it.** Type a sentence into **Describe an automation** ("Move uploaded invoices to Work and tag them finance") and the Assistant writes the Automation for you. It starts switched off so you can check it first. If something doesn't fit (a folder that doesn't exist, say), you get the list of problems instead.
+
+🛡️ **What it never sees.** Only the image, your language and a meaningful file name for an Analysis; only the image and the question for a Question; only your sentence and your folder names for "Describe an automation". Files with an open moderation case are never sent.
+
+### 🔧 Improved
+
+🎛️ **A Studio you don't have to scroll around in.** On `/studio` the form now sits in a sticky column with **Generate** pinned at the bottom. One picker holds both Models (with prices) and Templates (with previews). The history shows Outputs in their real aspect ratio instead of 9rem squares. On phones, **Use settings** scrolls the form back into view.
+
+⚡ **Files updates live.** Files now has its own event stream, so titles and tags from an Analysis show up without a reload.
+
+🏷️ **Automations got stricter, in a good way.** A tag step merges with the file's current tags instead of overwriting them. A Move to a folder that's gone now fails the Run instead of quietly skipping, and a step no file reached is logged as skipped.
+
+### 🐛 Fixed
+
+🖼️ **No more 500 on a double request.** Two requests for the same rendition at the same moment no longer collide.
+
+📋 **Dropdowns as wide as their words.** Select popups grow to fit long options (hello, Category filter) instead of cutting them off.
+
+🎨 **Beautifier waits for the picture.** **Download** and **Save to gallery** stay disabled until the source image is actually drawn.
+
+🗑️ **Deleted stays deleted.** Deleting from Files can no longer be undone by a refresh that was already in flight.
+
+### 🧪 Under the hood
+
+A new `anthropic-fake` service in the e2e stack, steered per User, plus specs for Analysis, Preview, Analyse, the Spending cap, Questions, "Describe an automation" and the admin page.
+Each e2e run builds its own image, which it removes on teardown. A flock of flaky specs (credentials, budget, models, the 3D viewer, the Studio active limit) got their timing fixed.
+ADRs 0012 to 0014 and the glossary describe the Assistant.
+
+### ⬆️ Upgrade
+
+**This release needs database migrations.** The image's entrypoint applies them on start. Elsewhere, run `bun run db:migrate` when you deploy:
+
+- `20261128180748_clean_lady_deathstrike` creates the `assistant_settings` and `assistant_usage` tables.
+- `20261128185532_living_lily_hollister` creates the `file_analysis` table and adds `token.allow_assistant` (default true), `user.assistant_enabled` (default false), `user.assistant_language` (default `en`) and `file.original_name`.
+- `20261129001705_kind_korath` adds `assistant_settings.replace_titles` (default true).
+
+No new environment variables. The Anthropic key goes into the Vault as `ANTHROPIC_API_KEY`, or into an environment variable of the same name. Nothing is sent to Anthropic until an admin sets the key and a Spending cap and a User switches the Assistant on.
+
+The v4.10.0 tag triggers the GHCR image build, publishes the versioned and latest tags and deploys to Coolify.
+
+Implemented in #321 (for #319), #333 (for #267, #283, #299, #306, #308, #309, #310, #316, #334, #335, #336, #337) and #338 (for #322, #324, #325, #326, #327, #328, #329, #330, #331, #332, #339).
+
 ## v4.9.1 (2026-11-28)
 
 **The One Where the Template Gets a New Engine and Keeps Its Interior**

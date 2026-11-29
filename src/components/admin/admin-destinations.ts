@@ -115,7 +115,7 @@ export const settingsSections = [
     name: 'Assistant',
     to: '/admin/settings/assistant',
     Icon: Bot,
-    description: 'Model and monthly Spending cap; the Assistant key lives in the Vault',
+    description: 'Model, monthly Spending cap and titles; the Assistant key lives in the Vault',
   },
 ] as const;
 

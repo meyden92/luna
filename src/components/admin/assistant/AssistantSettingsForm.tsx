@@ -17,24 +17,30 @@ import styles from '../studio/ModelList.module.css';
 import { assistantSettingsQueryOptions } from './queries';
 
 type CapChoice = 'amount' | 'none';
+type TitleChoice = 'meaningless' | 'never';
 
 const MODEL_ITEMS = ASSISTANT_MODELS.map((model) => ({ value: model.id, label: model.label }));
 const CAP_ITEMS: { value: CapChoice; label: string }[] = [
   { value: 'amount', label: 'Monthly amount' },
   { value: 'none', label: 'No cap' },
 ];
+const TITLE_ITEMS: { value: TitleChoice; label: string }[] = [
+  { value: 'meaningless', label: 'Replace meaningless names' },
+  { value: 'never', label: 'Never change titles' },
+];
 
 function savedModel(model: string | undefined): AssistantModelId {
   return ASSISTANT_MODELS.find((candidate) => candidate.id === model)?.id ?? DEFAULT_ASSISTANT_MODEL;
 }
 
-/** The Assistant's setup: its model and the mandatory Spending cap choice. The key is set in the Vault. */
+/** The Assistant's setup: its model, the mandatory Spending cap choice and whether it may set titles. The key is set in the Vault. */
 export function AssistantSettingsForm() {
   const { data } = useSuspenseQuery(assistantSettingsQueryOptions);
   const [model, setModel] = useState<AssistantModelId>(savedModel(data.saved?.model));
   // Nothing is preselected on the first visit: the cap has to be a deliberate choice.
   const [capChoice, setCapChoice] = useState<CapChoice | ''>(data.saved ? (data.saved.spendingCapUsd === null ? 'none' : 'amount') : '');
   const [amount, setAmount] = useState(data.saved?.spendingCapUsd == null ? '' : String(data.saved.spendingCapUsd));
+  const [titleChoice, setTitleChoice] = useState<TitleChoice>(data.saved?.replaceTitles === false ? 'never' : 'meaningless');
 
   const save = useAppMutation(saveAssistantSettings, {
     successMessage: 'Assistant settings saved',
@@ -44,7 +50,7 @@ export function AssistantSettingsForm() {
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (capChoice === '') return;
-    save.mutate({ model, spendingCapUsd: capChoice === 'none' ? null : Number(amount) });
+    save.mutate({ model, spendingCapUsd: capChoice === 'none' ? null : Number(amount), replaceTitles: titleChoice === 'meaningless' });
   };
 
   return (
@@ -54,7 +60,7 @@ export function AssistantSettingsForm() {
           <Bot className={styles.titleIcon} />
           Assistant settings
         </h1>
-        <p className={styles.muted}>The model the Assistant uses and what it may spend each month.</p>
+        <p className={styles.muted}>The model the Assistant uses, what it may spend each month and whether it may rename files.</p>
       </div>
 
       {!data.hasKey && (
@@ -72,7 +78,7 @@ export function AssistantSettingsForm() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Model and Spending cap</CardTitle>
+          <CardTitle>Model, Spending cap and titles</CardTitle>
           <CardDescription>
             The cap counts the calls&apos; cost at list prices per calendar month (UTC). Calls in flight when it is reached may still
             finish.
@@ -116,6 +122,18 @@ export function AssistantSettingsForm() {
                 />
               </div>
             )}
+            <div className="stack space-2">
+              <Label>Titles</Label>
+              <Segmented
+                label="Titles"
+                items={TITLE_ITEMS}
+                value={titleChoice}
+                onValueChange={setTitleChoice}
+              />
+              <p className={styles.muted}>
+                A meaningless name is a screenshot or image name with only a date or number, a bare date or number, or a hash. Other names are always kept.
+              </p>
+            </div>
             <p className={styles.muted}>
               Spent this month: <strong>{formatUsd(data.spentUsd)}</strong>
             </p>

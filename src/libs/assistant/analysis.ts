@@ -37,7 +37,9 @@ async function analyseFile(fileId: string, ownerId: string, language: Locale): P
     const file = await getOwnedFile(fileId, ownerId);
     if (!file || file.isDeleted) return;
     const jpeg = await analysisImage(file);
-    const message = await withAssistantSpend('analysis', ownerId, (model) => analysisRequest(model, { jpeg, language }));
+    // A replaced title is the Assistant's own guess; the name the file came with is the hint.
+    const uploadedName = file.originalName ?? file.title;
+    const message = await withAssistantSpend('analysis', ownerId, (model) => analysisRequest(model, { jpeg, language, uploadedName }));
     const reply = analysisFromReply(message);
     const analysis = await saveFileAnalysis({ fileId, ownerId, reply, language, model: message.model });
     if (!analysis) return;

@@ -29,6 +29,7 @@ interface SettingsValues {
   model: string;
   /** Null means "No cap". */
   spendingCapUsd: number | null;
+  replaceTitles: boolean;
 }
 
 export async function updateAssistantSettings(values: SettingsValues, userId: string | null, handle: AuditHandle = db) {
@@ -82,7 +83,8 @@ export async function assistantSpendUsd(handle: AuditHandle = db, now: Date = ne
 /**
  * Writes an Analysis into its file in one transaction: the title and tags
  * through the audited file update, acting as the owner, and the Analysis row.
- * The file row stays locked from reading its title to writing the new one, so
+ * Whether the title may change follows the admin's choice read in the same
+ * transaction. The file row stays locked from reading its title to writing the new one, so
  * an edit by the User in between cannot be overwritten. Returns undefined, and
  * writes nothing, when the file is gone or deleted.
  */
@@ -106,12 +108,15 @@ export async function saveFileAnalysis(analysis: {
       .select({ setTitle: fileAnalysis.setTitle, setTags: fileAnalysis.setTags })
       .from(fileAnalysis)
       .where(eq(fileAnalysis.fileId, fileId));
+    const settings = await getAssistantSettings(tx);
+    if (!settings) throw new Error('Assistant settings missing');
     const applied = applyAnalysis({
       currentTitle: current.title,
       currentTags: current.tags,
       currentOriginalName: current.originalName,
       previous: previous ?? null,
       reply,
+      replaceTitles: settings.replaceTitles,
     });
 
     if (applied.title !== current.title || applied.tags !== (current.tags ?? '') || applied.originalName !== current.originalName) {

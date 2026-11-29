@@ -88,14 +88,15 @@ _Avoid_: AI condition, prompt, check
 
 **Analysis**:
 What the Assistant learned from looking at one image: a description, the text in it,
-and the title and tags it gave the file. An image has at most one, replaced when
+the tags it gave the file and, when the file's name said nothing and the admin
+lets it, a title. An image has at most one, replaced when
 the User has it analysed again. An image private at upload has none until the
 User asks for one.
 _Avoid_: AI description, caption, OCR, scan
 
 **Original name**:
 The filename a file arrived with, kept once an Analysis has replaced its title
-so the User can take it back.
+so the User can take it back. Only a name that said nothing is ever replaced.
 _Avoid_: Filename, old title
 
 ## Downloads

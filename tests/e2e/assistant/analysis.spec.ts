@@ -11,7 +11,7 @@ import { assistantRequestOf, assistantRequestsOf, steerAssistantUser } from '../
 import { assistantUser, deleteAssistantSpend } from '../utils/assistant-user';
 import { cardTitles, fileCards } from '../utils/files-screen';
 import { untilHydrated } from '../utils/hydration';
-import { openOwnFiles, uniquePrefix, uploadOwnFiles } from '../utils/own-files';
+import { meaninglessTitle, openOwnFiles, uniquePrefix, uploadOwnFiles } from '../utils/own-files';
 import { createToken, sharexPost } from '../utils/uploads';
 
 // Analysis on upload against the stack's fake Anthropic service. Each test makes its own Users, since the switch is a
@@ -34,7 +34,7 @@ async function fileRow(db: TestDb, id: string) {
   return row;
 }
 
-test('an allowed image gets a title and keywords, and is found by its description and its text', async ({
+test('an allowed image with a meaningless name gets a title and keywords, and is found by its description and its text', async ({
   adminPage,
   browser,
   db,
@@ -56,7 +56,7 @@ test('an allowed image gets a title and keywords, and is found by its descriptio
     usage: { input_tokens: 1_000_000, output_tokens: 0 },
   });
 
-  const [uploaded] = await uploadOwnFiles(user.page.request, prefix, [corpus.file(IMAGE)]);
+  const [uploaded] = await uploadOwnFiles(user.page.request, prefix, [corpus.file(IMAGE)], { titleFor: meaninglessTitle });
   const analysedTitle = `${prefix} Red lighthouse.jpg`;
   await expect.poll(async () => (await fileRow(db, uploaded!.id)).title, { timeout: 60_000 }).toBe(analysedTitle);
 
@@ -68,6 +68,7 @@ test('an allowed image gets a title and keywords, and is found by its descriptio
 
   const sent = await assistantRequestOf(stack, user.id);
   expect(sent.images).toEqual([{ media_type: 'image/jpeg', bytes: expect.any(Number) }]);
+  expect(JSON.stringify(sent.body), 'a meaningless name is not sent').not.toContain(uploaded!.title.replace('.jpg', ''));
 
   const updates = await db
     .select({ after: auditLog.after })
@@ -82,6 +83,31 @@ test('an allowed image gets a title and keywords, and is found by its descriptio
 
   await adminPage.goto('/admin/settings/assistant');
   await expect(adminPage.getByText('Spent this month:').locator('strong')).not.toHaveText('0 $');
+});
+
+test('an image with a name that says something keeps it, gets keywords, and its name reaches the Assistant', async ({
+  adminPage,
+  browser,
+  db,
+  stack,
+  corpus,
+}) => {
+  const user = await assistantUser(adminPage, browser, db, 'analysis-named');
+  const prefix = uniquePrefix('analysis-named');
+  await steerAssistantUser(stack, user.id, {
+    reply: { title: `${prefix} Red lighthouse`, keywords: ['lighthouse'], description: 'A lighthouse.', text: '' },
+  });
+
+  const [uploaded] = await uploadOwnFiles(user.page.request, prefix, [corpus.file(IMAGE)], {
+    titleFor: () => `${prefix} Dramatic Red 1.jpg`,
+  });
+  await expect
+    .poll(async () => (await db.select().from(fileAnalysis).where(eq(fileAnalysis.fileId, uploaded!.id))).length, { timeout: 60_000 })
+    .toBe(1);
+
+  expect(await fileRow(db, uploaded!.id)).toMatchObject({ title: uploaded!.title, tags: 'web-upload,lighthouse', originalName: null });
+  const sent = await assistantRequestOf(stack, user.id);
+  expect(JSON.stringify(sent.body)).toContain(uploaded!.title);
 });
 
 test('nothing is sent with the switch off, through a Token that excludes it, private at upload, or for a non-image', async ({
@@ -144,7 +170,9 @@ test('a failed Analysis leaves the uploaded image as it was', async ({ adminPage
 
   // A later Analysis landing means the failed ones have long been handled. The refused User's next reply is a normal one.
   await steerAssistantUser(stack, refused.id, { reply: { title: 'Landed', keywords: [], description: 'Landed.', text: '' } });
-  const [landed] = await uploadOwnFiles(refused.page.request, uniquePrefix('analysis-fail-sentinel'), [corpus.file(IMAGE)]);
+  const [landed] = await uploadOwnFiles(refused.page.request, uniquePrefix('analysis-fail-sentinel'), [corpus.file(IMAGE)], {
+    titleFor: meaninglessTitle,
+  });
   await expect.poll(async () => (await fileRow(db, landed!.id)).originalName, { timeout: 60_000 }).toBe(landed!.title);
 
   for (const uploaded of uploads) {
@@ -162,7 +190,7 @@ test('an image whose Analysis failed is listed under "Not analysed"', async ({ a
   await assistantRequestOf(stack, user.id);
 
   await steerAssistantUser(stack, user.id, { reply: { title: `${prefix} landed`, keywords: [], description: 'Landed.', text: '' } });
-  const [landed] = await uploadOwnFiles(user.page.request, prefix, [corpus.file(IMAGE)], { titleFor: () => `${prefix} other.jpg` });
+  const [landed] = await uploadOwnFiles(user.page.request, prefix, [corpus.file(IMAGE)], { titleFor: meaninglessTitle });
   await expect.poll(async () => (await fileRow(db, landed!.id)).title, { timeout: 60_000 }).toBe(`${prefix} landed.jpg`);
 
   await openOwnFiles(user.page, prefix, 2);

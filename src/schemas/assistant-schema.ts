@@ -5,4 +5,5 @@ import { ASSISTANT_MODEL_IDS } from '@/libs/assistant/models';
 export const assistantSettingsSchema = z.object({
   model: z.enum(ASSISTANT_MODEL_IDS),
   spendingCapUsd: z.number().positive().max(1_000_000).multipleOf(0.01).nullable(),
+  replaceTitles: z.boolean(),
 });

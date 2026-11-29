@@ -10,7 +10,7 @@ import { assistantRequestOf, assistantRequestsOf, steerAssistantUser } from '../
 import { assistantUser, deleteAssistantSpend } from '../utils/assistant-user';
 import { fileCards } from '../utils/files-screen';
 import { clickUntil, untilHydrated } from '../utils/hydration';
-import { cardOf, openOwnFiles, uniquePrefix, uploadOwnFiles } from '../utils/own-files';
+import { cardOf, meaninglessTitle, openOwnFiles, uniquePrefix, uploadOwnFiles } from '../utils/own-files';
 import { previewOf } from '../utils/preview';
 import { createToken, sharexPost } from '../utils/uploads';
 
@@ -114,7 +114,7 @@ test('analysing again keeps a title the User changed, does not bring back a remo
   await steerAssistantUser(stack, user.id, {
     reply: { title: `${prefix} First`, keywords: ['alpha', 'beta', 'gamma'], description: 'First look.', text: '' },
   });
-  const [uploaded] = await uploadOwnFiles(user.page.request, prefix, [corpus.file(IMAGE)]);
+  const [uploaded] = await uploadOwnFiles(user.page.request, prefix, [corpus.file(IMAGE)], { titleFor: meaninglessTitle });
 
   // The Preview of an image without an Analysis offers "Analyse".
   await user.page.goto(`/dashboard?file=${uploaded!.id}`);
@@ -148,7 +148,7 @@ test('after Restore, analysing again leaves the restored name alone', async ({ a
   await steerAssistantUser(stack, user.id, {
     reply: { title: `${prefix} First`, keywords: ['alpha'], description: 'First look.', text: '' },
   });
-  const [uploaded] = await uploadOwnFiles(user.page.request, prefix, [corpus.file(IMAGE)]);
+  const [uploaded] = await uploadOwnFiles(user.page.request, prefix, [corpus.file(IMAGE)], { titleFor: meaninglessTitle });
   const analysedTitle = `${prefix} First.jpg`;
   await expect.poll(async () => (await fileRow(db, uploaded!.id)).title, { timeout: 90_000 }).toBe(analysedTitle);
 

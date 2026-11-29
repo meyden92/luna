@@ -8,11 +8,12 @@ import { assistantRequestsContaining, assistantRequestsOf, steerAssistant } from
 import { assistantUser, deleteAssistantSpend } from '../utils/assistant-user';
 import { addStep, newAutomation, turnAutomationOn } from '../utils/automations';
 import { clickUntil } from '../utils/hydration';
-import { uniquePrefix, uploadOwnFiles } from '../utils/own-files';
+import { meaninglessTitle, uniquePrefix, uploadOwnFiles } from '../utils/own-files';
 
 // The Question step against the fake Anthropic service. Each test makes its own User with the Assistant switch on and
 // writes a Question carrying a marker unique to the test, which steers the fake's answer for that Question only; the
-// Analysis every allowed upload also gets keeps the fake's default reply.
+// Analysis every allowed upload also gets keeps the fake's default reply. Uploads carry meaningless names, since a name
+// that says something reaches the Assistant with the Analysis and would carry the marker there too.
 
 test.setTimeout(180_000);
 
@@ -93,7 +94,7 @@ test('an image that gets a yes reaches the next step, and the Run shows the answ
   const name = `${marker} rule`;
   const rule = await createQuestionRule(user.page, db, { name, question: `Is this a landscape? ${marker}` });
 
-  const [image] = await uploadOwnFiles(user.page.request, marker, [corpus.file(IMAGE)]);
+  const [image] = await uploadOwnFiles(user.page.request, marker, [corpus.file(IMAGE)], { titleFor: meaninglessTitle });
   const run = await finishedRun(db, rule);
   expect(run.status).toBe('success');
   expect(await tagsOf(db, image!.id)).toContain(TAG);
@@ -111,7 +112,7 @@ test('an image that gets a no stops there, and the Run shows the no', async ({ a
   const name = `${marker} rule`;
   const rule = await createQuestionRule(user.page, db, { name, question: `Is this an invoice? ${marker}` });
 
-  const [image] = await uploadOwnFiles(user.page.request, marker, [corpus.file(IMAGE)]);
+  const [image] = await uploadOwnFiles(user.page.request, marker, [corpus.file(IMAGE)], { titleFor: meaninglessTitle });
   const run = await finishedRun(db, rule);
   expect(run.status).toBe('success');
   expect(await tagsOf(db, image!.id)).not.toContain(TAG);
@@ -127,7 +128,7 @@ test('a file that is not an image creates no Run of an Automation with a Questio
   const rule = await createQuestionRule(user.page, db, { name: `${marker} rule`, question: `Is this a landscape? ${marker}` });
 
   const [text] = await uploadOwnFiles(user.page.request, marker, [corpus.file('notes.txt')]);
-  const [image] = await uploadOwnFiles(user.page.request, marker, [corpus.file(IMAGE)]);
+  const [image] = await uploadOwnFiles(user.page.request, marker, [corpus.file(IMAGE)], { titleFor: meaninglessTitle });
 
   // Uploads dispatch in order, so once the image's Run exists the text file's turn has passed without one.
   const run = await finishedRun(db, rule);
@@ -147,7 +148,7 @@ test('an image private at upload fails the Run, saying it may not be sent, and n
   const name = `${marker} rule`;
   const rule = await createQuestionRule(user.page, db, { name, question: `Is this a landscape? ${marker}` });
 
-  const [image] = await uploadOwnFiles(user.page.request, marker, [corpus.file(IMAGE)], { private: true });
+  const [image] = await uploadOwnFiles(user.page.request, marker, [corpus.file(IMAGE)], { private: true, titleFor: meaninglessTitle });
   const run = await finishedRun(db, rule);
   expect(run.status).toBe('failed');
   expect(run.error).toContain('may not be sent to the Assistant');
@@ -168,7 +169,7 @@ test('a Question the Assistant gives no answer to fails the Run and says so', as
   const name = `${marker} rule`;
   const rule = await createQuestionRule(user.page, db, { name, question: `Is this a landscape? ${marker}` });
 
-  const [image] = await uploadOwnFiles(user.page.request, marker, [corpus.file(IMAGE)]);
+  const [image] = await uploadOwnFiles(user.page.request, marker, [corpus.file(IMAGE)], { titleFor: meaninglessTitle });
   const run = await finishedRun(db, rule);
   expect(run.status).toBe('failed');
   expect(run.error).toContain('The Assistant gave no answer');

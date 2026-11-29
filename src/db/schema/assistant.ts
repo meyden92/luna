@@ -1,8 +1,8 @@
-import { index, integer, numeric, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
+import { boolean, index, integer, numeric, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
 import { user } from './auth';
 
 /**
- * The Assistant: the admin's model and Spending cap, and what each call to
+ * The Assistant: the admin's model, Spending cap and title choice, and what each call to
  * the vendor cost. Costs are USD in `numeric`, read as numbers.
  */
 
@@ -15,6 +15,8 @@ export const assistantSettings = pgTable('assistant_settings', {
   id: text('id').primaryKey(),
   model: text('model').notNull(),
   spendingCapUsd: numeric('spending_cap_usd', { precision: 12, scale: 2, mode: 'number' }),
+  /** Whether an Analysis may replace a meaningless title; off, it never touches titles. */
+  replaceTitles: boolean('replace_titles').default(true).notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });

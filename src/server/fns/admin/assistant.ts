@@ -17,7 +17,7 @@ export const getAssistantSettingsForAdmin = createServerFn({ method: 'GET' })
     return {
       hasKey: Boolean(getConfig('ANTHROPIC_API_KEY')),
       /** Null until an admin has chosen, which is not the same as "No cap". */
-      saved: settings ? { model: settings.model, spendingCapUsd: settings.spendingCapUsd } : null,
+      saved: settings ? { model: settings.model, spendingCapUsd: settings.spendingCapUsd, replaceTitles: settings.replaceTitles } : null,
       spentUsd: await assistantSpendUsd(),
     };
   });

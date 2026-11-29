@@ -27,6 +27,7 @@ export class Summarizer {
     assistantEnabled: 'Assistant',
     assistantLanguage: 'Assistant language',
     allowAssistant: 'Assistant on uploads',
+    replaceTitles: 'Assistant titles',
   };
 
   static generateActionSummary(model: string, action: string, changes: FieldChange[], recordId: string): string {

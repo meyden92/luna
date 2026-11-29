@@ -634,9 +634,9 @@ describe.skipIf(!hasDatabase)('audited models: Studio configuration', () => {
       await db.delete(M.assistantSettings).where(eq(M.assistantSettings.id, 'default'));
     }
 
-    await M.assistantQueries.updateAssistantSettings({ model: 'claude-haiku-5-5', spendingCapUsd: 20 }, ownerId);
+    await M.assistantQueries.updateAssistantSettings({ model: 'claude-haiku-5-5', spendingCapUsd: 20, replaceTitles: true }, ownerId);
     await expectAudited('AssistantSettings', 'create', 'default');
-    await M.assistantQueries.updateAssistantSettings({ model: 'claude-haiku-5-5', spendingCapUsd: null }, ownerId);
+    await M.assistantQueries.updateAssistantSettings({ model: 'claude-haiku-5-5', spendingCapUsd: null, replaceTitles: false }, ownerId);
     await expectAudited('AssistantSettings', 'update', 'default');
 
     if (!savedAssistantSettings) await db.delete(M.assistantSettings).where(eq(M.assistantSettings.id, 'default'));
@@ -738,7 +738,7 @@ describe.skipIf(!hasDatabase)('unaudited models produce no audit rows', () => {
     await expectUnaudited('FileMetadata', metadata.id);
   });
 
-  test('an Analysis is not audited, though the title and tags it writes are, as a File update', async () => {
+  test('an Analysis is not audited, though what it writes into the file is, as a File update', async () => {
     const analysis = await M.assistantQueries.saveFileAnalysis({
       fileId: fixture.fileId,
       ownerId,
@@ -753,7 +753,10 @@ describe.skipIf(!hasDatabase)('unaudited models produce no audit rows', () => {
       .select()
       .from(auditLog)
       .where(and(eq(auditLog.recordId, fixture.fileId), eq(auditLog.model, 'File')));
-    expect(JSON.stringify(fileRows)).toContain('Audited title');
+    // "audit fixture" says something, so the Analysis keeps the title and only the tags change.
+    expect(fileRows.flatMap((row) => row.fieldChanges as unknown[])).toContainEqual(
+      expect.objectContaining({ path: 'tags', after: 'audited' }),
+    );
   });
 
   test('the analytics writes are not audited', async () => {

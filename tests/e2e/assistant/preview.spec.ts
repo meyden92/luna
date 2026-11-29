@@ -7,7 +7,7 @@ import { clientIpHeader } from '../fixtures/users';
 import { steerAssistantUser } from '../utils/assistant-fake';
 import { assistantUser, deleteAssistantSpend } from '../utils/assistant-user';
 import { cardTitles } from '../utils/files-screen';
-import { openOwnFiles, uniquePrefix, uploadOwnFiles } from '../utils/own-files';
+import { meaninglessTitle, openOwnFiles, uniquePrefix, uploadOwnFiles } from '../utils/own-files';
 import { previewOf } from '../utils/preview';
 
 // What an Analysis shows once it has landed: live on the cards and in the Preview, the Restore of the Original name, and
@@ -39,13 +39,17 @@ test('an Analysis lands on the card without a reload', async ({ adminPage, brows
   const user = await assistantUser(adminPage, browser, db, 'preview-card');
   const prefix = uniquePrefix('preview-card');
   const found = analysisFor(prefix);
+  const image = corpus.file(IMAGE);
+  const title = meaninglessTitle(image);
+  // The meaningless name is what the search finds before the Analysis; as a keyword it keeps the card in the search after.
+  const searchFor = title.replace('.jpg', '');
   await steerAssistantUser(stack, user.id, {
-    reply: { title: found.title, keywords: ['lighthouse'], description: found.description, text: found.text },
+    reply: { title: found.title, keywords: ['lighthouse', searchFor], description: found.description, text: found.text },
     delay_ms: ANALYSIS_DELAY_MS,
   });
 
-  const [uploaded] = await uploadOwnFiles(user.page.request, prefix, [corpus.file(IMAGE)]);
-  await openOwnFiles(user.page, prefix, 1);
+  const [uploaded] = await uploadOwnFiles(user.page.request, prefix, [image], { titleFor: () => title });
+  await openOwnFiles(user.page, searchFor, 1);
   expect(await cardTitles(user.page)).toEqual([uploaded!.title]);
 
   await expect.poll(() => cardTitles(user.page), { timeout: 60_000 }).toEqual([found.analysedTitle]);
@@ -67,7 +71,7 @@ test('the Preview shows the Analysis live, copies the found text, and Restore br
   });
   await user.page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
 
-  const [uploaded] = await uploadOwnFiles(user.page.request, prefix, [corpus.file(IMAGE)]);
+  const [uploaded] = await uploadOwnFiles(user.page.request, prefix, [corpus.file(IMAGE)], { titleFor: meaninglessTitle });
   await user.page.goto(`/dashboard?file=${uploaded!.id}`);
   const unanalysed = previewOf(user.page, uploaded!.title);
   await expect(unanalysed).toBeVisible();
@@ -117,7 +121,7 @@ test('the shared page, embed and oEmbed of an analysed image carry its title and
     reply: { title: found.title, keywords: ['lighthouse'], description: found.description, text: found.text },
   });
 
-  const [uploaded] = await uploadOwnFiles(user.page.request, prefix, [corpus.file(IMAGE)]);
+  const [uploaded] = await uploadOwnFiles(user.page.request, prefix, [corpus.file(IMAGE)], { titleFor: meaninglessTitle });
   await expect
     .poll(async () => (await db.select().from(file).where(eq(file.id, uploaded!.id)))[0]?.title, { timeout: 60_000 })
     .toBe(found.analysedTitle);

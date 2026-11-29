@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type Anthropic from '@anthropic-ai/sdk';
-import { analysisFromReply } from './analyse';
+import { analysisFromReply, analysisRequest } from './analyse';
 
 function message(stopReason: Anthropic.StopReason, text: string): Anthropic.Message {
   return {
@@ -38,14 +38,14 @@ describe('analysisFromReply', () => {
         'end_turn',
         JSON.stringify({
           title: ` ${'x'.repeat(100)} `,
-          keywords: ['Cat', 'cat', 'red, blue', ' ', 'a', 'b', 'c', 'd', 'e'],
+          keywords: ['Cat', 'cat', 'red, blue', ' ', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'],
           description: ' d ',
           text: ' Ünïcode TEXT ',
         }),
       ),
     );
     expect(long.title).toHaveLength(80);
-    expect(long.keywords).toEqual(['cat', 'red blue', 'a', 'b', 'c', 'd']);
+    expect(long.keywords).toEqual(['cat', 'red blue', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']);
     expect(long.description).toBe('d');
     expect(long.text).toBe('Ünïcode TEXT');
   });
@@ -54,5 +54,18 @@ describe('analysisFromReply', () => {
     const words = `${'word '.repeat(15)}expression`;
     const { title } = analysisFromReply(message('end_turn', JSON.stringify({ ...reply, title: words })));
     expect(title).toBe('word '.repeat(15).trim());
+  });
+});
+
+describe('analysisRequest', () => {
+  const sent = (uploadedName: string) =>
+    JSON.stringify(analysisRequest('claude-haiku-5-5', { jpeg: Buffer.from('jpeg'), language: 'de', uploadedName }));
+
+  test('carries an uploaded name that says something', () => {
+    expect(sent('eso64_2026-11-29_00-46-34.png')).toContain('eso64_2026-11-29_00-46-34.png');
+  });
+
+  test('leaves out a meaningless uploaded name', () => {
+    expect(sent('Screenshot 2026-11-29 at 00.46.34.png')).not.toContain('Screenshot 2026-11-29');
   });
 });

@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { extname } from 'node:path';
 import { type APIRequestContext, expect, type Locator, type Page } from '@playwright/test';
 import { eq } from 'drizzle-orm';
 import { folder } from '../../../src/db/schema/files';
@@ -17,6 +18,12 @@ export interface OwnFile {
 
 /** A title prefix no other test uses, so a spec can find its own files by searching for it. */
 export const uniquePrefix = (label: string): string => `${label}-${randomBytes(3).toString('hex')}`;
+
+/**
+ * A unique upload title the Assistant takes for meaningless (a hash), so an Analysis replaces it and never receives it.
+ * A spec can still search for it.
+ */
+export const meaninglessTitle = (entry: CorpusEntry): string => `${randomBytes(8).toString('hex')}${extname(entry.name)}`;
 
 /**
  * Uploads corpus files through `/api/upload/web` as the request context's user.

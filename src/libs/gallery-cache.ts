@@ -75,6 +75,14 @@ function matchesPrivacy(file: GalleryFile, filters?: GalleryFilters): boolean {
   return filters.privacy === 'private' ? file.private : !file.private;
 }
 
+function matchesAnalysis(file: GalleryFile, filters?: GalleryFilters): boolean {
+  if (filters?.analysis !== 'missing') {
+    return true;
+  }
+
+  return file.contentType.startsWith('image/') && file.analysis === null;
+}
+
 function matchesTags(file: GalleryFile, filters?: GalleryFilters): boolean {
   if (!filters?.tags?.length) {
     return true;
@@ -94,6 +102,7 @@ function matchesGalleryFilters(file: GalleryFile, filters?: GalleryFilters): boo
     matchesFileType(file, filters) &&
     matchesFolder(file, filters) &&
     matchesPrivacy(file, filters) &&
+    matchesAnalysis(file, filters) &&
     matchesTags(file, filters)
   );
 }
@@ -161,26 +170,30 @@ function repaginateGalleryData(oldData: InfiniteData<GalleryPage>, files: Galler
 
 // Applies `mapFile` to every file across all cached gallery queries
 // (every filter variant), preserving referential identity for untouched
-// pages so React re-renders stay minimal.
+// pages so React re-renders stay minimal. A file that gained an Analysis leaves
+// the "Not analysed" views, which is the one way a patch removes a file.
 export function patchGalleryFiles(queryClient: QueryClient, mapFile: (file: GalleryFile) => GalleryFile) {
-  queryClient.setQueriesData<InfiniteData<GalleryPage>>({ queryKey: queryKeys.gallery.all }, (oldData) => {
-    if (!oldData?.pages) return oldData;
+  for (const [queryKey, oldData] of queryClient.getQueriesData<InfiniteData<GalleryPage>>({ queryKey: queryKeys.gallery.all })) {
+    if (!oldData?.pages) continue;
+    const filters = queryKey[1] as GalleryFilters | undefined;
 
     let changed = false;
     const pages = oldData.pages.map((page) => {
       let pageChanged = false;
-      const files = page.files.map((file) => {
+      const files: GalleryFile[] = [];
+      for (const file of page.files) {
         const next = mapFile(file);
         if (next !== file) pageChanged = true;
-        return next;
-      });
+        if (matchesAnalysis(next, filters)) files.push(next);
+        else pageChanged = true;
+      }
       if (!pageChanged) return page;
       changed = true;
       return { ...page, files };
     });
 
-    return changed ? { ...oldData, pages } : oldData;
-  });
+    if (changed) queryClient.setQueryData<InfiniteData<GalleryPage>>(queryKey, { ...oldData, pages });
+  }
 }
 
 export function insertGalleryFile(queryClient: QueryClient, newFile: GalleryFile) {
@@ -219,6 +232,22 @@ export function refreshGalleryTotals(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: queryKeys.storage.usage });
 }
 
+/**
+ * Refetches the cached gallery lists and counts that are searches or "Not
+ * analysed" views. The server also searches an image's Analysis, which the
+ * cache cannot see, so a file whose Analysis just landed may have entered or
+ * left a search, and every "Not analysed" count has lost it.
+ */
+export function refreshSearchedGalleries(queryClient: QueryClient): void {
+  void queryClient.invalidateQueries({
+    queryKey: queryKeys.gallery.all,
+    predicate: ({ queryKey }) => {
+      const filters = (queryKey[1] === 'count' ? queryKey[2] : queryKey[1]) as GalleryFilters | undefined;
+      return Boolean(filters?.search || filters?.analysis);
+    },
+  });
+}
+
 /** Captures every cached gallery query and returns what puts them back, for an optimistic update's rollback. */
 export function snapshotGalleryCaches(queryClient: QueryClient): () => void {
   const snapshot = queryClient.getQueriesData({ queryKey: queryKeys.gallery.all });
@@ -227,7 +256,9 @@ export function snapshotGalleryCaches(queryClient: QueryClient): () => void {
   };
 }
 
+/** A fetch already in flight was answered before the delete reached the server; cancelled, it cannot bring the files back. */
 export function deleteGalleryFiles(queryClient: QueryClient, fileIds: ReadonlySet<string>) {
+  void queryClient.cancelQueries({ queryKey: queryKeys.gallery.all });
   queryClient.setQueriesData<InfiniteData<GalleryPage>>({ queryKey: queryKeys.gallery.all }, (oldData) => {
     if (!oldData?.pages) return oldData;
 

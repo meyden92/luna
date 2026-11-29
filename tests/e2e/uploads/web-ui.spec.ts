@@ -29,7 +29,7 @@ async function openSheet(page: Page) {
 
 /** Narrows the Files screen to a spec's own files, like a user typing in the search box. */
 async function search(page: Page, prefix: string, count: number) {
-  await page.getByLabel('Search files by name').fill(prefix);
+  await page.getByLabel('Search files').fill(prefix);
   await expect(fileCards(page)).toHaveCount(count);
 }
 

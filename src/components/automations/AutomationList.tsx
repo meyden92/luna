@@ -1,4 +1,5 @@
 import { Plus } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { TRIGGER_LABELS, type TriggerType } from '@/libs/flows/linear-flow';
@@ -19,13 +20,15 @@ type AutomationListProps = {
   onSelect: (id: string) => void;
   onToggle: (id: string, enabled: boolean) => void;
   onCreate: () => void;
+  /** Sits between the heading and the rows. */
+  composer?: ReactNode;
 };
 
 /**
  * The 300px column: every automation the owner has, with the trigger and step
  * count it runs and a switch to pause it without opening it.
  */
-function AutomationList({ items, activeId, creating, onSelect, onToggle, onCreate }: AutomationListProps) {
+function AutomationList({ items, activeId, creating, onSelect, onToggle, onCreate, composer }: AutomationListProps) {
   return (
     <aside className={styles.root}>
       <div className={styles.head}>
@@ -40,6 +43,7 @@ function AutomationList({ items, activeId, creating, onSelect, onToggle, onCreat
         </Button>
       </div>
       <p className={styles.subtitle}>Rules that sort, tag and protect files for you.</p>
+      {composer}
 
       <div className={styles.rows}>
         {items.map((item) => (

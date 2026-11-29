@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "21d01aef-394d-48fd-9a71-847456cbd3e0",
+  "prevIds": [
+    "af42d120-f9d7-4bfa-bb41-73ea63b495ac"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "assistant_settings",
+        "replace_titles"
+      ],
+      "writes": [
+        "s|col|public.assistant_settings.replace_titles",
+        "n|col|public.assistant_settings.replace_titles",
+        "e|col|public.assistant_settings.replace_titles"
+      ],
+      "reads": [
+        "n|tbl|public.assistant_settings",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "assistant_settings",
+        "name": "replace_titles",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "true",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

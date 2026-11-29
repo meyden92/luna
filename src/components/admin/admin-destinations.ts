@@ -1,6 +1,7 @@
 import {
   Activity,
   BarChart3,
+  Bot,
   FolderX,
   Gauge,
   Globe,
@@ -95,7 +96,7 @@ export const settingsSections = [
     name: 'Vault',
     to: '/admin/settings/vault',
     Icon: KeyRound,
-    description: 'S3 credentials, CDN URL, fal keys, signing secrets and proxy settings, stored encrypted',
+    description: 'S3 credentials, CDN URL, fal and Assistant keys, signing secrets and proxy settings, stored encrypted',
   },
   {
     name: 'Sync excluded paths',
@@ -109,6 +110,12 @@ export const settingsSections = [
     Icon: Sparkles,
     description: 'Budgets, the active Generation limit, Output lifetime and file sizes',
     studio: true,
+  },
+  {
+    name: 'Assistant',
+    to: '/admin/settings/assistant',
+    Icon: Bot,
+    description: 'Model, monthly Spending cap and titles; the Assistant key lives in the Vault',
   },
 ] as const;
 

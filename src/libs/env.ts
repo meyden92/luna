@@ -15,6 +15,8 @@ const envSchema = z.object({
   FAL_QUEUE_BASE_URL: z.url().default('https://queue.fal.run'),
   FAL_REST_BASE_URL: z.url().default('https://rest.fal.ai'),
   FAL_API_BASE_URL: z.url().default('https://api.fal.ai/v1'),
+  // The Anthropic host, overridden only by the E2E stack.
+  ANTHROPIC_BASE_URL: z.url().default('https://api.anthropic.com'),
   FORM_FIELD_ENCRYPTION_KEY: z.string().refine(isBase64Encoded32ByteKey, {
     message: 'must be a 32-byte base64-encoded key',
   }),

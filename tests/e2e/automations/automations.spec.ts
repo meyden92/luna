@@ -1,12 +1,13 @@
 import { expect, type Page } from '@playwright/test';
-import { eq } from 'drizzle-orm';
-import { flow } from '../../../src/db/schema/automation';
-import { file } from '../../../src/db/schema/files';
+import { desc, eq } from 'drizzle-orm';
+import { flow, flowRun } from '../../../src/db/schema/automation';
+import { file, folder } from '../../../src/db/schema/files';
 import { corpusUploadable } from '../fixtures/corpus';
 import type { TestDb } from '../fixtures/db';
 import { test } from '../fixtures/test';
+import { newAutomation } from '../utils/automations';
 import { clickUntil } from '../utils/hydration';
-import { cardOf, openOwnFiles, uniquePrefix, uploadOwnFiles } from '../utils/own-files';
+import { cardOf, createFolderThroughSidebar, folderIdOf, openOwnFiles, uniquePrefix, uploadOwnFiles } from '../utils/own-files';
 
 const sample = corpusUploadable()[0]!;
 
@@ -128,4 +129,100 @@ test('a deleted automation no longer runs and drops out of the list', async ({ w
   await workerPage.reload();
   await expect(workerPage.getByRole('button', { name: new RegExp(`^${prefix} sentinel`) })).toBeVisible();
   await expect(workerPage.getByRole('button', { name: new RegExp(`^${prefix} mark`) })).toHaveCount(0);
+});
+
+/** Opens an automation by name from the list and unfolds its Runs section. */
+async function openRuns(page: Page, name: string) {
+  await page.goto('/automations');
+  const entry = page.getByRole('button', { name: new RegExp(`^${name}`) });
+  await clickUntil(entry, page.getByRole('textbox', { name: 'Automation name' }));
+  await expect(page.getByRole('textbox', { name: 'Automation name' })).toHaveValue(name);
+  await clickUntil(
+    page.getByRole('button', { name: 'Runs', exact: true }),
+    page.getByRole('button', { name: 'Runs', exact: true, expanded: true }),
+  );
+}
+
+test('an automation shows its Runs: an empty state, a matching file step by step, and a file the filter drops', async ({
+  workerPage,
+  workerRequest,
+  db,
+}) => {
+  const prefix = uniquePrefix('auto-runs');
+  const name = `${prefix} mark`;
+  await createAutomation(workerPage, db, { name, prefix, tags: ['e2e-runs'] });
+
+  await openRuns(workerPage, name);
+  await expect(workerPage.getByText('This automation has not run yet.')).toBeVisible();
+
+  await uploadOwnFiles(workerRequest, prefix, [sample], { titleFor: () => `${prefix} hit` });
+  const dropped = uniquePrefix('auto-runs-other');
+  await uploadOwnFiles(workerRequest, dropped, [sample], { titleFor: () => `${dropped} miss` });
+  const [stored] = await db.select({ id: flow.id }).from(flow).where(eq(flow.name, name));
+  await expect.poll(async () => (await db.select().from(flowRun).where(eq(flowRun.flowId, stored!.id))).length).toBe(2);
+
+  // Opening the section again fetches again, so the new Runs show up.
+  await openRuns(workerPage, name);
+  const runs = workerPage.getByRole('button', { name: /file$/ });
+  await expect(runs).toHaveCount(2);
+
+  // Newest first: the dropped file's Run, then the matching file's. One is open at a time.
+  const steps = workerPage.getByRole('list', { name: 'Steps of this run' });
+  await runs.nth(0).click();
+  await expect(steps.getByText('Only if')).toBeVisible();
+  await expect(steps.getByText('0/1 item(s) matched.')).toBeVisible();
+  await runs.nth(0).click();
+  await expect(steps).toHaveCount(0);
+
+  await runs.nth(1).click();
+  await expect(steps.getByText('Only if')).toBeVisible();
+  await expect(steps.getByText('1/1 item(s) matched.')).toBeVisible();
+  await expect(steps.getByText('Add tags')).toBeVisible();
+  await expect(steps.getByText('Applied 1 tag(s).')).toBeVisible();
+});
+
+test('a Run whose step fails names the step and the reason', async ({ workerPage, workerRequest, db }) => {
+  const prefix = uniquePrefix('auto-failed');
+  const name = `${prefix} move`;
+  const target = `${prefix} target`;
+  await workerPage.goto('/dashboard');
+  await createFolderThroughSidebar(workerPage, target);
+  const folderId = await folderIdOf(db, target);
+
+  await newAutomation(workerPage, name);
+  await workerPage.getByRole('button', { name: 'Add step' }).click();
+  await workerPage.getByRole('menuitem', { name: 'Only if…' }).click();
+  await workerPage.getByRole('textbox', { name: 'Text to look for' }).fill(prefix);
+  await workerPage.getByRole('button', { name: 'Add step' }).click();
+  await workerPage.getByRole('menuitem', { name: 'Move to folder' }).click();
+  await workerPage.getByRole('combobox', { name: 'Destination folder' }).click();
+  await workerPage.getByRole('option', { name: target }).click();
+  await workerPage.getByRole('switch', { name: 'Turn this automation on or off' }).click();
+  await expect(workerPage.getByText('On', { exact: true })).toBeVisible();
+  await expect
+    .poll(async () => {
+      const [row] = await db.select().from(flow).where(eq(flow.name, name));
+      return row?.enabled && JSON.stringify(row.graph).includes(folderId);
+    })
+    .toBe(true);
+
+  // The folder goes away before the upload arrives.
+  await db.delete(folder).where(eq(folder.id, folderId));
+  await uploadOwnFiles(workerRequest, prefix, [sample], { titleFor: () => `${prefix} file` });
+  const [stored] = await db.select({ id: flow.id }).from(flow).where(eq(flow.name, name));
+  await expect
+    .poll(
+      async () =>
+        (
+          await db.select({ status: flowRun.status }).from(flowRun).where(eq(flowRun.flowId, stored!.id)).orderBy(desc(flowRun.startedAt))
+        )[0]?.status,
+    )
+    .toBe('failed');
+
+  await openRuns(workerPage, name);
+  await workerPage.getByRole('button', { name: /file$/ }).click();
+  const steps = workerPage.getByRole('list', { name: 'Steps of this run' });
+  await expect(steps.getByText('Move to folder')).toBeVisible();
+  await expect(steps.getByText('failed')).toBeVisible();
+  await expect(steps.getByText('Target folder not found for this account.')).toBeVisible();
 });

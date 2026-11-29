@@ -27,3 +27,13 @@ export async function copyPreviewLink(file: PreviewFile): Promise<void> {
     toast.error('Could not copy the link');
   }
 }
+
+/** Put the text found in an image on the clipboard. */
+export async function copyPreviewText(text: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast('Text copied');
+  } catch {
+    toast.error('Could not copy the text');
+  }
+}

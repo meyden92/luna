@@ -23,6 +23,10 @@ export type PreviewFile = {
   /** The storage key, which with the owner id gives the CDN address. */
   url: string;
   ownerId: string;
+  /** The title the file arrived with, while an Analysis has replaced it; null otherwise. */
+  originalName: string | null;
+  /** What the Assistant found in the image; null while it has no Analysis. */
+  analysis: { description: string; text: string } | null;
 };
 
 /**

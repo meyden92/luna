@@ -6,7 +6,7 @@ import { stackEnv } from './tests/e2e/stack-env';
 const { E2E_BASE_URL } = stackEnv();
 
 // The Studio Budget spec sets a small default Budget, which would refuse other specs' Generations.
-const INSTANCE_WIDE_SPECS = /admin\/(studio\/budget|platform-settings|vault)\.spec\.ts/;
+const INSTANCE_WIDE_SPECS = /admin\/(studio\/budget|platform-settings|vault|assistant)\.spec\.ts|assistant\/analyse-cap\.spec\.ts/;
 
 const browser = {
   ...devices['Desktop Chrome'],
@@ -39,8 +39,11 @@ export default defineConfig({
     { name: 'setup', testMatch: /auth\.setup\.ts/, use: browser },
     { name: 'setup-users', testMatch: /users\.setup\.ts/, dependencies: ['setup'], use: browser },
     { name: 'setup-gallery', testMatch: /gallery\.setup\.ts/, dependencies: ['setup-users'], use: browser },
-    { name: 'chromium', dependencies: ['setup-gallery'], testIgnore: INSTANCE_WIDE_SPECS, use: browser },
-    // Specs that change instance-wide settings every other spec runs under, once the rest is done.
-    { name: 'instance-wide', dependencies: ['chromium'], testMatch: INSTANCE_WIDE_SPECS, use: browser },
+    // The admin picks "No cap", so the Assistant exists for every spec.
+    { name: 'setup-assistant', testMatch: /assistant\.setup\.ts/, dependencies: ['setup'], use: browser },
+    { name: 'chromium', dependencies: ['setup-gallery', 'setup-assistant'], testIgnore: INSTANCE_WIDE_SPECS, use: browser },
+    // Specs that change instance-wide settings every other spec runs under, once the rest is done, one at a time since
+    // they change the same settings.
+    { name: 'instance-wide', dependencies: ['chromium'], testMatch: INSTANCE_WIDE_SPECS, workers: 1, use: browser },
   ],
 });

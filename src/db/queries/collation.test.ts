@@ -53,6 +53,7 @@ async function loadModules() {
     user: authSchema.user,
     token: authSchema.token,
     file: filesSchema.file,
+    fileAnalysis: filesSchema.fileAnalysis,
     auditLog: adminSchema.auditLog,
     denylistEntry: adminSchema.denylistEntry,
     snippet: filesSchema.snippet,
@@ -209,6 +210,26 @@ describe.skipIf(!hasDatabase)('search filters match across a case difference', (
 
     const lowered = await M.files.listGallery(ownerId, { limit: 50, search: `collation fixture ${runId}` });
     expect(lowered.files.map((row) => row.title)).toContain(`Collation Fixture ${runId}`);
+  });
+
+  test("the gallery search and its count match an Analysis's description and found text in a different case", async () => {
+    const fileId = await insertFile(`analysed ${runId}.png`);
+    await db.insert(M.fileAnalysis).values({
+      id: `collation-analysis-${runId}`,
+      fileId,
+      description: `A Lighthouse${runId} at dusk`,
+      text: `EXIT${runId} ONLY`,
+      setTitle: null,
+      setTags: [],
+      language: 'en',
+      model: 'claude-haiku-5-5',
+    });
+
+    for (const search of [`lighthouse${runId}`, `exit${runId} only`]) {
+      const page = await M.files.listGallery(ownerId, { limit: 50, search });
+      expect(page.files.map((row) => row.id)).toEqual([fileId]);
+      expect(await M.files.countGallery(ownerId, { search })).toBe(1);
+    }
   });
 
   test('the admin user search matches a name in a different case', async () => {

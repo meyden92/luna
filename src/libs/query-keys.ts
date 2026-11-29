@@ -13,6 +13,8 @@ export interface GalleryFilters {
   fileTypeOperator?: 'is' | 'is not';
   folderId?: string | null;
   privacy?: 'public' | 'private';
+  /** Only images that have no Analysis. */
+  analysis?: 'missing';
   tags?: string[];
   tagsOperator?: 'is' | 'is not' | 'one of' | 'none of';
   excludeFoldered?: boolean;
@@ -107,6 +109,15 @@ export const queryKeys = {
     unseen: ['studio', 'unseen'] as const,
     generationsAll: ['studio', 'generations'] as const,
     generations: (filters: Record<string, unknown>) => ['studio', 'generations', filters] as const,
+  },
+  assistant: {
+    status: ['assistant', 'status'] as const,
+  },
+  automations: {
+    runs: (flowId: string) => ['flow-runs', flowId] as const,
+  },
+  adminAssistant: {
+    settings: ['admin', 'assistant', 'settings'] as const,
   },
   adminStudio: {
     categories: ['admin', 'studio', 'categories'] as const,

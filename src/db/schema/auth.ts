@@ -1,4 +1,5 @@
 import { boolean, index, integer, pgTable, text, timestamp, varchar } from 'drizzle-orm/pg-core';
+import { LOCALES } from '../../libs/locales';
 
 /**
  * Better-Auth's five core tables (issue #17): `user`, `session`, `account`,
@@ -43,6 +44,9 @@ export const user = pgTable(
     isSuperAdmin: boolean('is_super_admin').default(false).notNull(),
     // Already snake_case in production (added later via a Prisma @map) — do not double-convert.
     storageQuotaMiB: integer('storage_quota_mib').default(2048).notNull(),
+    // Off until the User turns it on: an analysed image leaves the server for the Assistant's vendor.
+    assistantEnabled: boolean('assistant_enabled').default(false).notNull(),
+    assistantLanguage: text('assistant_language', { enum: LOCALES }).default('en').notNull(),
   },
   // Redundant with the primary key, but the source dump declares it explicitly.
   (t) => [index('user_id_idx').on(t.id)],
@@ -128,6 +132,7 @@ export const token = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
     flowId: text('flow_id'),
+    allowAssistant: boolean('allow_assistant').default(true).notNull(),
   },
   // folderId has no index in the source dump, unlike flowId — reproduced as-is.
   (t) => [index('token_key_idx').on(t.key), index('token_userId_idx').on(t.userId), index('token_flowId_idx').on(t.flowId)],

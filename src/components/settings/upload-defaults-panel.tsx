@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useAppMutation } from '@/hooks/use-app-mutation';
 import { settingsOverviewQuery } from '@/routes/_dashboard/_settings';
@@ -13,29 +14,34 @@ import styles from './upload-defaults-panel.module.css';
 
 const ROOT_FOLDER_VALUE = '__root__';
 
+type Token = SettingsOverview['tokens'][number];
+
 interface UploadDefaultsPanelProps {
-  tokens: SettingsOverview['tokens'];
+  tokens: Token[];
   folders: { id: string; name: string }[];
+  /** Whether the instance runs the Assistant, which the per-token switches are about. */
+  assistantEnabled: boolean;
 }
 
 /**
- * "Defaults for new uploads" applies to every one of the owner's upload
- * tokens at once — the folder ShareX and the Upload button should default
- * to, not a setting per token. It reads its
- * current values from the first token and writes to all of them.
+ * "Defaults for new uploads": the folder applies to every one of the owner's
+ * upload tokens at once — the folder ShareX and the Upload button should
+ * default to, not a setting per token — read from the first token and written
+ * to all of them. Only "Allow Assistant" is set per token.
  */
-export function UploadDefaultsPanel({ tokens, folders }: UploadDefaultsPanelProps) {
+export function UploadDefaultsPanel({ tokens, folders, assistantEnabled }: UploadDefaultsPanelProps) {
   const queryClient = useQueryClient();
   const primary = tokens[0] ?? null;
   const [isSaving, setIsSaving] = useState(false);
 
   const { mutateAsync: saveTokenSettings } = useAppMutation(updateTokenSettings, { errorMessage: false });
 
-  const applyToAllTokens = async (partial: { folderId?: string | null }) => {
+  // The server takes every setting of a token at once, so each save resends the ones it does not change.
+  const saveTokens = async (targets: Token[], partial: { folderId?: string | null; allowAssistant?: boolean }) => {
     setIsSaving(true);
     try {
       await Promise.all(
-        tokens.map((token) =>
+        targets.map((token) =>
           saveTokenSettings({
             tokenId: token.id,
             compressImage: token.compressImage,
@@ -43,6 +49,7 @@ export function UploadDefaultsPanel({ tokens, folders }: UploadDefaultsPanelProp
             jpegQuality: token.jpegQuality,
             flowId: token.flowId,
             folderId: partial.folderId !== undefined ? partial.folderId : token.folderId,
+            allowAssistant: partial.allowAssistant ?? token.allowAssistant,
           }),
         ),
       );
@@ -69,7 +76,7 @@ export function UploadDefaultsPanel({ tokens, folders }: UploadDefaultsPanelProp
             ...folders.map((folder) => ({ value: folder.id, label: folder.name })),
           ]}
           value={primary?.folderId ?? ROOT_FOLDER_VALUE}
-          onValueChange={(value) => void applyToAllTokens({ folderId: value === ROOT_FOLDER_VALUE ? null : value })}
+          onValueChange={(value) => void saveTokens(tokens, { folderId: value === ROOT_FOLDER_VALUE ? null : value })}
           disabled={!primary || isSaving}
         >
           <SelectTrigger
@@ -105,6 +112,29 @@ export function UploadDefaultsPanel({ tokens, folders }: UploadDefaultsPanelProp
           <ToggleGroupItem value="private">Only me</ToggleGroupItem>
         </ToggleGroup>
       </SettingsRow>
+      {assistantEnabled && tokens.length > 0 && (
+        <SettingsRow
+          label="Allow Assistant"
+          hint="Images uploaded through a token that is off are never analysed."
+        >
+          <div className={styles.tokenSwitches}>
+            {tokens.map((token) => (
+              <label
+                key={token.id}
+                className={styles.tokenSwitch}
+              >
+                <Switch
+                  aria-label={`Allow Assistant for ${token.name}`}
+                  checked={token.allowAssistant}
+                  disabled={isSaving}
+                  onCheckedChange={(checked) => void saveTokens([token], { allowAssistant: checked })}
+                />
+                {token.name}
+              </label>
+            ))}
+          </div>
+        </SettingsRow>
+      )}
       {!primary && <p className={styles.hint}>Create an upload token above to set defaults.</p>}
     </SettingsPanel>
   );

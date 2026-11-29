@@ -174,7 +174,7 @@ async function freePorts(count: number): Promise<number[]> {
 
 const secret = (bytes: number) => randomBytes(bytes).toString('hex');
 
-const [appPort, postgresPort, s3Port, falPort] = (await freePorts(4)) as [number, number, number, number];
+const [appPort, postgresPort, s3Port, falPort, anthropicPort] = (await freePorts(5)) as [number, number, number, number, number];
 const baseUrl = `http://localhost:${appPort}`;
 const s3Endpoint = `http://127.0.0.1:${s3Port}`;
 const databaseUrl = `postgresql://lunashare:lunashare@127.0.0.1:${postgresPort}/lunashare`;
@@ -191,6 +191,8 @@ const composeEnv: Record<string, string> = {
   E2E_FAL_PORT: String(falPort),
   E2E_FAL_KEY: falKey,
   E2E_FAL_BILLING_KEY: `e2e-fake-billing-${secret(16)}`,
+  E2E_ANTHROPIC_PORT: String(anthropicPort),
+  E2E_ANTHROPIC_API_KEY: `e2e-fake-${secret(16)}`,
   E2E_S3_BUCKET: BUCKET,
   E2E_S3_ACCESS_KEY_ID: s3Credentials.accessKeyId,
   E2E_S3_SECRET_ACCESS_KEY: s3Credentials.secretAccessKey,
@@ -217,6 +219,7 @@ const playwrightEnv: StackEnv = {
   E2E_FORM_FIELD_ENCRYPTION_KEY: formFieldEncryptionKey,
   E2E_FAL_URL: `http://127.0.0.1:${falPort}`,
   E2E_FAL_KEY: falKey,
+  E2E_ASSISTANT_URL: `http://127.0.0.1:${anthropicPort}`,
 };
 
 const compose = (...args: string[]) => ['docker', 'compose', '--env-file', '/dev/null', '-f', COMPOSE_FILE, '-p', project, ...args];
@@ -315,11 +318,11 @@ try {
   log('sweeping leftover stacks');
   await sweepLeftovers();
 
-  log(`build: the app and the fal fake from the working tree, tagged ${project}`);
-  await runOrThrow(compose('build', 'app', 'fal-fake'), { env: composeEnv });
+  log(`build: the app and the fal and Anthropic fakes from the working tree, tagged ${project}`);
+  await runOrThrow(compose('build', 'app', 'fal-fake', 'anthropic-fake'), { env: composeEnv });
 
-  log('start: postgres, rustfs and fal-fake');
-  await runOrThrow(compose('up', '-d', '--wait', 'postgres', 'rustfs', 'fal-fake'), { env: composeEnv });
+  log('start: postgres, rustfs, fal-fake and anthropic-fake');
+  await runOrThrow(compose('up', '-d', '--wait', 'postgres', 'rustfs', 'fal-fake', 'anthropic-fake'), { env: composeEnv });
   await createBucket();
 
   log('migrate: starting the app, whose entrypoint applies the migrations');
@@ -331,7 +334,7 @@ try {
   await seedPlatformSettings();
 
   log(
-    `stack up\n  app       ${baseUrl}\n  postgres  ${databaseUrl}\n  rustfs    ${s3Endpoint} (bucket ${BUCKET})\n  fal-fake  http://127.0.0.1:${falPort}`,
+    `stack up\n  app       ${baseUrl}\n  postgres  ${databaseUrl}\n  rustfs    ${s3Endpoint} (bucket ${BUCKET})\n  fal-fake  http://127.0.0.1:${falPort}\n  anthropic-fake  http://127.0.0.1:${anthropicPort}`,
   );
   log(`test: playwright test ${process.argv.slice(2).join(' ')}`);
   exitCode = await run(['bunx', 'playwright', 'test', ...process.argv.slice(2)], { env: playwrightEnv });

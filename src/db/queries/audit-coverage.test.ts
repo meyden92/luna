@@ -30,18 +30,29 @@ const hasDatabase = Boolean(process.env.DATABASE_URL);
 
 /** Lazy, because `../client` opens a connection pool at module load. */
 async function loadModules() {
-  const [client, audit, adminSchema, authSchema, filesSchema, featuresSchema, automationSchema, analyticsSchema, studioSchema] =
-    await Promise.all([
-      import('../client'),
-      import('../audit'),
-      import('../schema/admin'),
-      import('../schema/auth'),
-      import('../schema/files'),
-      import('../schema/features'),
-      import('../schema/automation'),
-      import('../schema/analytics'),
-      import('../schema/studio'),
-    ]);
+  const [
+    client,
+    audit,
+    adminSchema,
+    authSchema,
+    filesSchema,
+    featuresSchema,
+    automationSchema,
+    analyticsSchema,
+    studioSchema,
+    assistantSchema,
+  ] = await Promise.all([
+    import('../client'),
+    import('../audit'),
+    import('../schema/admin'),
+    import('../schema/auth'),
+    import('../schema/files'),
+    import('../schema/features'),
+    import('../schema/automation'),
+    import('../schema/analytics'),
+    import('../schema/studio'),
+    import('../schema/assistant'),
+  ]);
   const [
     admin,
     auth,
@@ -60,6 +71,7 @@ async function loadModules() {
     generations,
     platformSettingsQueries,
     vaultQueries,
+    assistantQueries,
   ] = await Promise.all([
     import('./admin'),
     import('./auth'),
@@ -78,6 +90,7 @@ async function loadModules() {
     import('./generations'),
     import('./platform-settings'),
     import('./vault'),
+    import('./assistant'),
   ]);
   return {
     db: client.db,
@@ -90,6 +103,7 @@ async function loadModules() {
     ...automationSchema,
     ...analyticsSchema,
     ...studioSchema,
+    ...assistantSchema,
     admin,
     auth,
     rbac,
@@ -107,6 +121,7 @@ async function loadModules() {
     generations,
     platformSettingsQueries,
     vaultQueries,
+    assistantQueries,
   };
 }
 
@@ -149,6 +164,7 @@ const DELIBERATE_GAPS: Partial<Record<AuditedModel, Partial<Record<AuditAction, 
   },
   ModerationCase: { delete: 'cases are resolved, never removed — resolveModerationCase is an UPDATE' },
   StudioSettings: { delete: 'a single row that is created on first write and only ever updated' },
+  AssistantSettings: { delete: 'a single row that is created on first write and only ever updated' },
   SyncExcludedPath: { update: 'patterns are added or removed, never edited' },
   PlatformSettings: { delete: 'a single row that is created on first write and only ever updated' },
 };
@@ -181,6 +197,8 @@ const createdDenylistIds: string[] = [];
 const createdTaskIds: string[] = [];
 /** The instance's Studio settings row, set aside while the settings test writes its own. */
 let savedStudioSettings: Record<string, unknown> | undefined;
+/** The instance's Assistant settings row, set aside while the settings test writes its own. */
+let savedAssistantSettings: Record<string, unknown> | undefined;
 /** The instance's platform settings row, set aside while the settings test writes its own. */
 let savedPlatformSettings: Record<string, unknown> | undefined;
 
@@ -267,6 +285,11 @@ afterAll(async () => {
   if (savedStudioSettings) {
     await db.delete(M.studioSettings).where(eq(M.studioSettings.id, 'default'));
     await db.insert(M.studioSettings).values(savedStudioSettings as typeof M.studioSettings.$inferInsert);
+  }
+  await db.delete(M.assistantUsage).where(eq(M.assistantUsage.userId, ownerId));
+  if (savedAssistantSettings) {
+    await db.delete(M.assistantSettings).where(eq(M.assistantSettings.id, 'default'));
+    await db.insert(M.assistantSettings).values(savedAssistantSettings as typeof M.assistantSettings.$inferInsert);
   }
   if (savedPlatformSettings) {
     await db.delete(M.platformSettings).where(eq(M.platformSettings.id, 'default'));
@@ -461,7 +484,7 @@ describe.skipIf(!hasDatabase)('audited models: account, credentials and administ
       {
         id: created.id,
         userId: ownerId,
-        settings: { compressImage: true, convertToJpeg: false, jpegQuality: 80, folderId: null, flowId: null },
+        settings: { compressImage: true, convertToJpeg: false, jpegQuality: 80, folderId: null, flowId: null, allowAssistant: true },
       },
       ownerId,
     );
@@ -604,6 +627,33 @@ describe.skipIf(!hasDatabase)('audited models: Studio configuration', () => {
     if (!savedStudioSettings) await db.delete(M.studioSettings).where(eq(M.studioSettings.id, 'default'));
   });
 
+  test('AssistantSettings is audited on its first write as a create, then as updates', async () => {
+    const [existing] = await db.select().from(M.assistantSettings).where(eq(M.assistantSettings.id, 'default'));
+    if (existing) {
+      savedAssistantSettings = existing;
+      await db.delete(M.assistantSettings).where(eq(M.assistantSettings.id, 'default'));
+    }
+
+    await M.assistantQueries.updateAssistantSettings({ model: 'claude-haiku-5-5', spendingCapUsd: 20, replaceTitles: true }, ownerId);
+    await expectAudited('AssistantSettings', 'create', 'default');
+    await M.assistantQueries.updateAssistantSettings({ model: 'claude-haiku-5-5', spendingCapUsd: null, replaceTitles: false }, ownerId);
+    await expectAudited('AssistantSettings', 'update', 'default');
+
+    if (!savedAssistantSettings) await db.delete(M.assistantSettings).where(eq(M.assistantSettings.id, 'default'));
+  });
+
+  test('AssistantUsage is not audited', async () => {
+    const usage = await M.assistantQueries.recordAssistantUsage({
+      kind: 'question',
+      userId: ownerId,
+      model: 'claude-haiku-5-5',
+      inputTokens: 100,
+      outputTokens: 50,
+    });
+    if (!usage) throw new Error('assistant usage row missing');
+    await expectUnaudited('AssistantUsage', usage.id);
+  });
+
   test('PlatformSettings is audited on its first write as a create, then as updates', async () => {
     const [existing] = await db.select().from(M.platformSettings).where(eq(M.platformSettings.id, 'default'));
     if (existing) {
@@ -686,6 +736,27 @@ describe.skipIf(!hasDatabase)('unaudited models produce no audit rows', () => {
     const [metadata] = await db.select({ id: M.fileMetadata.id }).from(M.fileMetadata).where(eq(M.fileMetadata.fileId, fixture.fileId));
     if (!metadata) throw new Error('file metadata row missing');
     await expectUnaudited('FileMetadata', metadata.id);
+  });
+
+  test('an Analysis is not audited, though what it writes into the file is, as a File update', async () => {
+    const analysis = await M.assistantQueries.saveFileAnalysis({
+      fileId: fixture.fileId,
+      ownerId,
+      reply: { title: 'Audited title', keywords: ['audited'], description: 'd', text: 't' },
+      language: 'en',
+      model: 'claude-haiku-5-5',
+    });
+    if (!analysis) throw new Error('file analysis row missing');
+    await expectUnaudited('FileAnalysis', analysis.id);
+    await expectAudited('File', 'update', fixture.fileId);
+    const fileRows = await db
+      .select()
+      .from(auditLog)
+      .where(and(eq(auditLog.recordId, fixture.fileId), eq(auditLog.model, 'File')));
+    // "audit fixture" says something, so the Analysis keeps the title and only the tags change.
+    expect(fileRows.flatMap((row) => row.fieldChanges as unknown[])).toContainEqual(
+      expect.objectContaining({ path: 'tags', after: 'audited' }),
+    );
   });
 
   test('the analytics writes are not audited', async () => {

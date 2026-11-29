@@ -4,8 +4,10 @@ import { Download, ExternalLink, FolderOpen, Lock, Pencil, SearchX, Trash2, Unlo
 import * as React from 'react';
 import { toast } from 'sonner';
 import { z } from 'zod';
+import { assistantStatusQueryOptions } from '@/components/assistant/assistant-status';
 import { ConfirmDeleteDialog } from '@/components/dashboard/ConfirmDeleteDialog';
 import { FileCard } from '@/components/dashboard/FileCard';
+import { FileEvents } from '@/components/dashboard/FileEvents';
 import { FileGroups } from '@/components/dashboard/FileGroups';
 import { FilesToolbar } from '@/components/dashboard/FilesToolbar';
 import FolderSidebar from '@/components/dashboard/FolderSidebar';
@@ -22,6 +24,7 @@ import { useUploadSheet } from '@/contexts/upload-sheet';
 import { useBulkSelection } from '@/hooks/stores/use-bulk-selection';
 import { toGalleryFilters, useGalleryFilters } from '@/hooks/stores/use-gallery-filters';
 import { sizeMetrics, useGalleryView } from '@/hooks/stores/use-gallery-view';
+import { useAnalyseFiles } from '@/hooks/use-analyse-files';
 import { galleryQueryOptions, useGallery } from '@/hooks/use-gallery';
 import { useMoveFiles } from '@/hooks/use-move-files';
 import { deleteGalleryFiles, patchGalleryFiles, refreshGalleryTotals, snapshotGalleryCaches } from '@/libs/gallery-cache';
@@ -31,7 +34,7 @@ import { queryKeys } from '@/libs/query-keys';
 import { getCDNImage } from '@/libs/utils';
 import { buildViewUrl } from '@/libs/view-link';
 import { startViewTransition } from '@/libs/view-transition';
-import { deleteFiles, getGalleryCount, setFilePrivacy, updateFile } from '@/server/fns/files';
+import { deleteFiles, getGalleryCount, restoreOriginalName, setFilePrivacy, updateFile } from '@/server/fns/files';
 import type { GalleryFile } from '@/types/project';
 import styles from './dashboard.module.css';
 
@@ -44,7 +47,7 @@ export const Route = createFileRoute('/_dashboard/dashboard')({
   loader: async ({ context }) => {
     // Newest first, no folder and no filter: the state the screen opens in.
     await context.queryClient.ensureInfiniteQueryData(
-      galleryQueryOptions(toGalleryFilters({ scope: '*', query: '', type: 'all', sort: 'newest' })),
+      galleryQueryOptions(toGalleryFilters({ scope: '*', query: '', type: 'all', analysis: 'all', sort: 'newest' })),
     );
   },
   component: FilesPage,
@@ -107,7 +110,9 @@ function FilesPage() {
   const { folders } = useFolders();
   const ownerId = session?.user?.id ?? '';
 
-  const { scope, query, type, sort, setQuery, setType, setSort, clear } = useGalleryFilters();
+  const { scope, query, type, analysis, sort, setQuery, setType, setAnalysis, setSort, clear } = useGalleryFilters();
+  const { data: assistant } = useQuery(assistantStatusQueryOptions);
+  const { analyse } = useAnalyseFiles();
   const { layout, size, setLayout, setSize } = useGalleryView();
   const { selectedFiles, toggleFile, selectFiles, deselectFiles, clearSelection } = useBulkSelection();
 
@@ -123,7 +128,7 @@ function FilesPage() {
     void useGalleryView.persist.rehydrate();
   }, []);
 
-  const filters = React.useMemo(() => toGalleryFilters({ scope, query, type, sort }), [scope, query, type, sort]);
+  const filters = React.useMemo(() => toGalleryFilters({ scope, query, type, analysis, sort }), [scope, query, type, analysis, sort]);
   const { filteredFiles, fetchNextPage, hasNextPage, isFetching, isFetchingNextPage } = useGallery(filters);
 
   // A linked file can sit beyond the first page: keep fetching until it has loaded.
@@ -222,6 +227,20 @@ function FilesPage() {
     },
   });
 
+  // Optimistic like the rename, whose field it refills.
+  const { mutate: restoreName } = useMutation({
+    mutationFn: (id: string) => restoreOriginalName({ data: { id } }),
+    onMutate: (id) => {
+      patchGalleryFiles(queryClient, (file) =>
+        file.id === id && file.originalName ? { ...file, title: file.originalName, originalName: null } : file,
+      );
+    },
+    onError: (error) => {
+      toast.error(error.message);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.gallery.all });
+    },
+  });
+
   const directUrlFor = React.useCallback((file: GalleryFile) => getCDNImage(`/${ownerId}/${file.url}`), [ownerId]);
 
   // Stable, like every handler FileCard gets, so its memo holds.
@@ -309,15 +328,18 @@ function FilesPage() {
         tags: file.tags ? file.tags.split(',').filter(Boolean) : [],
         url: file.url,
         ownerId: file.ownerId,
+        originalName: file.originalName,
+        analysis: file.analysis,
       })),
     [filteredFiles],
   );
 
-  const isFiltered = query.trim() !== '' || type !== 'all';
+  const isFiltered = query.trim() !== '' || type !== 'all' || analysis !== 'all';
   const showEmpty = !isFetching && filteredFiles.length === 0;
 
   return (
     <div className={styles.root}>
+      <FileEvents />
       <FolderSidebar onFormSharesOpen={() => setFormSharesOpen(true)} />
 
       <div className={styles.main}>
@@ -334,6 +356,9 @@ function FilesPage() {
           onQueryChange={setQuery}
           type={type}
           onTypeChange={(next) => withGalleryTransition(() => setType(next))}
+          showAnalysis={Boolean(assistant?.enabled)}
+          analysis={analysis}
+          onAnalysisChange={(next) => withGalleryTransition(() => setAnalysis(next))}
           sort={sort}
           onSortChange={(next) => withGalleryTransition(() => setSort(next))}
           layout={layout}
@@ -408,6 +433,7 @@ function FilesPage() {
           links={selectedLinks}
           onClear={clearSelection}
           onDelete={() => setConfirmDeleteIds(selectedIds)}
+          onAnalyse={() => analyse(selectedIds, clearSelection)}
         />
       )}
 
@@ -426,6 +452,8 @@ function FilesPage() {
         onVisibilityChange={(fileId, isPrivate) => setVisibility({ fileId, isPrivate })}
         onRename={(fileId, title) => editFile({ id: fileId, title })}
         onTagsChange={(fileId, tags) => editFile({ id: fileId, tags })}
+        onRestoreOriginalName={restoreName}
+        onAnalyse={(fileId) => analyse([fileId])}
         renameFileId={renameId}
         onLoadMore={hasNextPage ? fetchNextPage : undefined}
         loadingMore={isFetchingNextPage}

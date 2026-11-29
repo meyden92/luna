@@ -1,5 +1,6 @@
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { and, count, desc, eq, gte, isNull, lte, ne, or, sql } from 'drizzle-orm';
+import type { Locale } from '@/libs/locales';
 import { type AuditHandle, writeAuditLog } from '../audit';
 import { db } from '../client';
 import * as schema from '../schema';
@@ -88,7 +89,18 @@ export async function getSettingsProfile(userId: string, handle: AuditHandle = d
       isProfilePublic: user.isProfilePublic,
       bio: user.bio,
       description: user.description,
+      assistantEnabled: user.assistantEnabled,
+      assistantLanguage: user.assistantLanguage,
     })
+    .from(user)
+    .where(eq(user.id, userId));
+  return row;
+}
+
+/** Whether the User has the Assistant analyse their uploads, and in which language. */
+export async function getUserAssistantChoice(userId: string, handle: AuditHandle = db) {
+  const [row] = await handle
+    .select({ enabled: user.assistantEnabled, language: user.assistantLanguage })
     .from(user)
     .where(eq(user.id, userId));
   return row;
@@ -106,6 +118,8 @@ export type ProfileUpdate = {
   isProfilePublic?: boolean;
   bio?: string | null;
   description?: string | null;
+  assistantEnabled?: boolean;
+  assistantLanguage?: Locale;
 };
 
 /**
@@ -223,6 +237,7 @@ export type TokenSettings = {
   jpegQuality: number;
   folderId: string | null;
   flowId: string | null;
+  allowAssistant: boolean;
 };
 
 /** Updates the upload behaviour attached to a token the user owns. */

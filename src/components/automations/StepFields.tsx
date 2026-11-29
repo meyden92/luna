@@ -1,7 +1,10 @@
+import { useQuery } from '@tanstack/react-query';
+import { assistantStatusQueryOptions } from '@/components/assistant/assistant-status';
 import { Input } from '@/components/ui/input';
 import { Segmented } from '@/components/ui/segmented';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { TagChipInput } from '@/components/ui/TagChipInput';
+import { Textarea } from '@/components/ui/textarea';
 import {
   CONDITION_FIELD_LABELS,
   CONDITION_FIELDS,
@@ -12,6 +15,7 @@ import {
   TRIGGER_TYPES,
   type TriggerType,
 } from '@/libs/flows/linear-flow';
+import { QUESTION_MAX_LENGTH } from '@/schemas/flow-schema';
 import styles from './StepFields.module.css';
 
 type FolderOption = { id: string; name: string };
@@ -22,34 +26,44 @@ type FolderOption = { id: string; name: string };
  * their labels. Same reason the folder select below builds its items inline.
  */
 const TRIGGER_ITEMS = TRIGGER_TYPES.map((trigger) => ({ value: trigger, label: TRIGGER_LABELS[trigger] }));
+const ANALYSED_HINT = 'Titles and tags set by the Assistant are only visible to “A file is analysed”.';
 const CONDITION_FIELD_ITEMS = CONDITION_FIELDS.map((field) => ({ value: field, label: CONDITION_FIELD_LABELS[field] }));
 
-/** The "When" select. Its width is fixed so the longest trigger label fits on one line. */
+/**
+ * The "When" select. Its width is fixed so the longest trigger label fits on one line. "A file is analysed"
+ * is only offered while the Assistant is enabled, but stays listed for an Automation that already uses it.
+ */
 function TriggerField({ value, onChange }: { value: TriggerType; onChange: (trigger: TriggerType) => void }) {
+  const { data: assistant } = useQuery(assistantStatusQueryOptions);
+  const assistantEnabled = assistant?.enabled === true;
+  const offered = TRIGGER_ITEMS.filter((item) => item.value !== 'analysed' || assistantEnabled || value === 'analysed');
   return (
-    <Select
-      items={TRIGGER_ITEMS}
-      value={value}
-      onValueChange={(next: string | null) => next && onChange(next as TriggerType)}
-    >
-      <SelectTrigger
-        size="sm"
-        aria-label="Trigger"
-        className={styles.triggerSelect}
+    <>
+      <Select
+        items={offered}
+        value={value}
+        onValueChange={(next: string | null) => next && onChange(next as TriggerType)}
       >
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {TRIGGER_ITEMS.map((item) => (
-          <SelectItem
-            key={item.value}
-            value={item.value}
-          >
-            {item.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+        <SelectTrigger
+          size="sm"
+          aria-label="Trigger"
+          className={styles.triggerSelect}
+        >
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {offered.map((item) => (
+            <SelectItem
+              key={item.value}
+              value={item.value}
+            >
+              {item.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {value === 'upload' && assistantEnabled ? <span className={styles.note}>{ANALYSED_HINT}</span> : null}
+    </>
   );
 }
 
@@ -133,6 +147,20 @@ function StepFields({ step, folders, onChange }: { step: StepNode; folders: Fold
         tags={step.config.tags}
         max={MAX_TAGS_PER_STEP}
         onChange={(tags) => onChange({ ...step, config: { tags } })}
+      />
+    );
+  }
+
+  if (step.type === 'question') {
+    return (
+      <Textarea
+        value={step.config.question}
+        maxLength={QUESTION_MAX_LENGTH}
+        rows={2}
+        aria-label="Question for the Assistant"
+        placeholder="e.g. Is this an invoice?"
+        className={styles.questionInput}
+        onChange={(event) => onChange({ ...step, config: { question: event.target.value } })}
       />
     );
   }

@@ -38,6 +38,7 @@ export const updateTokenSettingsSchema = z.object({
       const normalized = value.trim();
       return normalized.length === 0 ? null : normalized;
     }),
+  allowAssistant: z.boolean(),
 });
 
 export type CreateTokenInput = z.infer<typeof createTokenSchema>;

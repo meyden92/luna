@@ -7,6 +7,7 @@ import { getOwnedFolder } from '@/db/queries/folders';
 import { createUploadedFile, releaseUploadedFile } from '@/db/queries/uploads';
 import type { JsonValue } from '@/db/schema/json';
 import { checkScopedRateLimit, retryAfterSeconds } from '@/libs/api/rate-limit';
+import { queueUploadAnalysis, uploadAssistantAllowed } from '@/libs/assistant/analysis';
 import { dispatchFlowTrigger } from '@/libs/flows/run-flow';
 import { inspectMetadata } from '@/libs/metadata-scrubber';
 import { checkModerationGate, createModerationCase } from '@/libs/moderation/hash-gate';
@@ -14,6 +15,7 @@ import { requireAuthenticatedUser } from '@/libs/rbac/guards';
 import { getS3 } from '@/libs/S3Helper';
 import { StorageQuotaExceededError, storageQuotaExceededPayload } from '@/libs/storage-quota';
 import { resolveUploadContentType } from '@/libs/upload-content-type';
+import { sanitizeUploadFilename } from '@/libs/upload-filename';
 
 const MULTIPART_OVERHEAD_BYTES = 1024 * 1024;
 
@@ -50,10 +52,6 @@ function isAllowedUploadContentType(contentType: string): boolean {
 function normalizeUploadContentType(contentType: string | null | undefined): string {
   const normalized = contentType?.split(';')[0]?.trim().toLowerCase();
   return normalized || 'application/octet-stream';
-}
-
-function sanitizeUploadFilename(filename: string): string {
-  return filename.trim().replace(/[\\/]/g, '_') || 'upload';
 }
 
 function parsePositiveInteger(value: FormDataEntryValue | null): number | undefined {
@@ -193,9 +191,11 @@ async function handle(request: Request): Promise<Response> {
     return json({ error: 'Upload rejected by moderation policy', code: 'MODERATION_REJECTED' }, 403);
   }
 
+  const assistantAllowed = await uploadAssistantAllowed({ ownerId: userId, tokenAllows: true, privateAtUpload: requestedPrivate });
   void dispatchFlowTrigger('upload', userId, [
-    { fileId: dbResult.id, title: dbResult.title, contentType: dbResult.contentType, tags: dbResult.tags },
+    { fileId: dbResult.id, title: dbResult.title, contentType: dbResult.contentType, tags: dbResult.tags, assistantAllowed },
   ]);
+  void queueUploadAnalysis({ fileId: dbResult.id, ownerId: userId, contentType: dbResult.contentType, assistantAllowed });
 
   return json({
     success: true,

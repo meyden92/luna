@@ -18,6 +18,11 @@
     height: 2rem;
   }
 
+  .questionInput {
+    width: 100%;
+    min-width: 16.25rem;
+  }
+
   /* Stands in for a control that cannot be offered yet, and says why. */
   .note {
     font-size: var(--text-xs);

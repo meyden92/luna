@@ -61,6 +61,7 @@ async function seedGallery(ownerId: string): Promise<void> {
       jpegQuality: 85,
       folderId: upload.folder ? folderIds.get(upload.folder)! : null,
       flowId: null,
+      allowAssistant: false,
     };
     const bytes = new File([readFileSync(upload.source.path)], upload.title, { type: upload.source.mimeType });
     const response = await storeSharexUpload(ownerId, settings, bytes);

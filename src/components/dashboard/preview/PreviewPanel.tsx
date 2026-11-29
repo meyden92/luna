@@ -1,5 +1,7 @@
-import { Copy, Download, ExternalLink, Link2, Trash2, X } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { Copy, Download, ExternalLink, Link2, ScanSearch, Trash2, Undo2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef } from 'react';
+import { assistantStatusQueryOptions } from '@/components/assistant/assistant-status';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -8,7 +10,7 @@ import { TagChipInput } from '@/components/ui/TagChipInput';
 import { useFolders } from '@/contexts/FoldersContext';
 import { formatSize } from '@/libs/utils';
 import styles from './PreviewPanel.module.css';
-import { copyPreviewImage, copyPreviewLink } from './preview-clipboard';
+import { copyPreviewImage, copyPreviewLink, copyPreviewText } from './preview-clipboard';
 import { formatUploadedAt, isPreviewImage, type PreviewFile, previewFileUrl, previewTypeLabel } from './preview-file';
 
 /**
@@ -26,6 +28,8 @@ type PreviewPanelProps = {
   onVisibilityChange: (fileId: string, isPrivate: boolean) => void;
   onRename: (fileId: string, title: string) => void;
   onTagsChange: (fileId: string, tags: string[]) => void;
+  onRestoreOriginalName: (fileId: string) => void;
+  onAnalyse: (fileId: string) => void;
   /** Focuses and selects the name field, for the card menu's "Rename". */
   autoFocusName: boolean;
 };
@@ -44,8 +48,11 @@ export function PreviewPanel({
   onVisibilityChange,
   onRename,
   onTagsChange,
+  onRestoreOriginalName,
+  onAnalyse,
   autoFocusName,
 }: PreviewPanelProps) {
+  const { data: assistant } = useQuery(assistantStatusQueryOptions);
   const { folders } = useFolders();
   const nameRef = useRef<HTMLInputElement>(null);
   // Base UI needs the value → label map to put a name on the closed trigger,
@@ -215,6 +222,58 @@ export function PreviewPanel({
         <dt>Uploaded</dt>
         <dd>{uploadedLabel}</dd>
       </dl>
+
+      {assistant?.enabled && (file.analysis || isImage) && (
+        <section
+          className={styles.analysis}
+          aria-label="Analysis"
+        >
+          <div className={styles.row}>
+            <span className={styles.fieldLabel}>Analysis</span>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => onAnalyse(file.id)}
+            >
+              <ScanSearch />
+              {file.analysis ? 'Analyse again' : 'Analyse'}
+            </Button>
+          </div>
+          {file.analysis && <p className={styles.found}>{file.analysis.description}</p>}
+          {file.analysis?.text && (
+            <>
+              <div className={styles.row}>
+                <span className={styles.fieldLabel}>Text in the image</span>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Copy text"
+                  onClick={() => void copyPreviewText(file.analysis?.text ?? '')}
+                >
+                  <Copy />
+                </Button>
+              </div>
+              <p className={styles.found}>{file.analysis.text}</p>
+            </>
+          )}
+          {file.originalName && (
+            <div className={styles.row}>
+              <div className={styles.originalName}>
+                <span className={styles.fieldLabel}>Original name</span>
+                <small className={styles.hint}>{file.originalName}</small>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => onRestoreOriginalName(file.id)}
+              >
+                <Undo2 />
+                Restore
+              </Button>
+            </div>
+          )}
+        </section>
+      )}
 
       <div className={styles.footer}>
         <Button

@@ -26,16 +26,16 @@ Chromium (`bun run test:e2e:install`). No `.env`, no dev database, no dev server
 1. Refuses to start while another run in the same checkout is alive (`tests/e2e/.run.lock`): runs share `tests/e2e/.auth` and `test-results/`. Run concurrent suites from separate worktrees.
 2. Removes anything a crashed run left behind (Compose projects and images named `lunashare-e2e-<runner pid>-*` whose runner process is gone). Stacks of runs still in progress are left alone.
 3. Picks free ports and generates every secret fresh.
-4. Builds the production `Dockerfile` from the working tree, and the fake fal service (`stack/fal-fake/`). Both images are tagged with the run's Compose project name, so overlapping runs from separate worktrees each start their own build.
-5. Starts Postgres, RustFS and the fake (`docker-compose.e2e.yml`), creates the bucket with an anonymous-read policy.
+4. Builds the production `Dockerfile` from the working tree, and the fake fal and Anthropic services (`stack/fal-fake/`, `stack/anthropic-fake/`). All three images are tagged with the run's Compose project name, so overlapping runs from separate worktrees each start their own build.
+5. Starts Postgres, RustFS and the fakes (`docker-compose.e2e.yml`), creates the bucket with an anonymous-read policy.
 6. Starts the app. Its entrypoint applies the migrations, as in a deployment.
 7. Bootstraps the admin the operator's way: a User row, then `auth:set-credentials` inside the app container.
 8. Runs Playwright with the stack described in `E2E_*` env vars (`stack-env.ts`).
-9. Removes the stack, its volumes and its two images, also after a failure, Ctrl-C or SIGTERM. The build cache stays.
+9. Removes the stack, its volumes and its images, also after a failure, Ctrl-C or SIGTERM. The build cache stays.
 
 The run exits with Playwright's exit code. Reports, traces, screenshots and
 videos stay in `playwright-report/` and `test-results/` after the stack is gone.
-The app talks to the fake fal service only, with a dummy key, so nothing costs money.
+The app talks to the fake fal and Anthropic services only, with dummy keys, so nothing costs money.
 
 ## Users
 
@@ -46,6 +46,8 @@ The `setup` projects run before every spec, in order (`playwright.config.ts`):
    dialog on `/admin/users`, sets the quota user's quota on its detail screen, and each
    user signs in through `/login`. Sessions go to `.auth/<role>.json` (gitignored).
 3. `setup/gallery.setup.ts`: seeds the gallery user (below).
+4. `setup/assistant.setup.ts` (after the admin signs in): the admin picks "No cap" under Admin → Settings → Assistant,
+   so the Assistant exists for every spec. Every User's own Assistant switch stays off.
 
 | Role | Username | For |
 | --- | --- | --- |
@@ -109,8 +111,9 @@ Import `test` from `fixtures/test.ts`, not from `@playwright/test`. It provides:
 | `db` | Drizzle on the stack's Postgres. Reads, backdating `file.created_at`, seeding/backdating form shares (`utils/form-shares.ts`), seeding Generations (`admin/studio/templates.spec.ts`), seeding Studio Categories and Models (`utils/studio.ts`), and Templates (`admin/studio/schema-drift.spec.ts`) |
 | `stack` | The `E2E_*` values (base URL, CDN URL, admin credentials, …) |
 
-- A spec that changes a setting every other spec runs under (the Studio's default Budget, Settings → Storage, Limits or Vault) goes into the `instance-wide`
+- A spec that changes a setting every other spec runs under (the Studio's default Budget, Settings → Storage, Limits, Vault or Assistant) goes into the `instance-wide`
   project in `playwright.config.ts` (`INSTANCE_WIDE_SPECS`): it runs after the rest of the suite, and puts the setting back.
+  `assistant/analyse-cap.spec.ts` is one: it sets the Spending cap and a month's spend to see Analyse and an Automation from a sentence refused.
 - Specs that change data use the worker user and only assert on items they created,
   found by a title unique to the test. Specs that assert totals use the gallery, quota
   or empty user.
@@ -196,6 +199,29 @@ directly. The fake is shared by every worker: find your requests by a `uniquePre
 on `fake/drift`. It hands out URLs under its service name, `http://fal-fake:<port>`, which the app container resolves and
 the browser maps to `127.0.0.1` (catalog thumbnails, uploaded inputs).
 
+## The fake Anthropic service
+
+The Assistant runs against `anthropic-fake` (`stack/anthropic-fake/server.ts`), a Bun server in the stack that answers
+`POST /v1/messages` for the app's `ANTHROPIC_API_KEY`, a per-run dummy, and makes no outbound connections. A request
+gets a default reply chosen by the property names of its structured-output schema (`DEFAULT_REPLIES` in the server; the
+Analysis gets the title "Fake analysis" and the keyword `fake`, a Question gets a yes, a sentence gets an Automation "Fake automation" that adds the tag `fake`), with usage of 1000 input and 100 output tokens.
+
+The app sends the opaque id of the User a call is for as `metadata.user_id`, and nothing else a spec can tell tests apart
+by (an Analysis sends only the image and the language, never the file name). A test therefore makes its own User
+(`assistantUser`) and steers and finds its requests by that User's id; a marker the app puts into test-controlled text,
+a `uniquePrefix`, works too. Wrapped for specs in `utils/assistant-fake.ts`:
+
+| Endpoint | Helper | What |
+| --- | --- | --- |
+| `POST /__control/steer` | `steerAssistantUser(stack, userId, steering)`, `steerAssistant(stack, marker, steering)`; `steering` is `{ reply?, stop_reason?, status?, delay_ms?, usage? }` | Every later request made for `userId` (or whose body contains `marker`) gets this answer: `reply` as the text (an object as its JSON), another stop reason, an HTTP error status, a delay, or other token usage. The newest steering of a marker wins |
+| `GET /__control/requests` | `assistantRequests(stack)`, `assistantRequestsOf(stack, userId)`, `assistantRequestOf(stack, userId)`, `assistantRequestsContaining(stack, text)`, `assistantRequestContaining(stack, text)` | Every request with the body the app sent (image data replaced by its size, listed in `images`). `assistantRequestOf` and `assistantRequestContaining` wait, for up to a minute, for the one request of that User or containing `text` |
+
+A status of 429 or 5xx is retried by the app's client, so a failure meant to be seen once uses a 4xx. The Assistant's
+spend is instance-wide and `admin/assistant.spec.ts` (`instance-wide`) expects none this month: a spec that makes the
+Assistant spend deletes the `assistant_usage` rows of its own Users afterwards. Analyses run two at a time for the whole
+instance, so a spec that delays the fake's reply slows other specs' Analyses: keep delays to what the spec needs, and wait
+for results generously (and raise the test timeout) instead of assuming a request arrives within seconds.
+
 ## Things that differ from dev
 
 - Production mode: `Secure` cookies (Chromium accepts them on `http://localhost`),
@@ -207,7 +233,7 @@ the browser maps to `127.0.0.1` (catalog thumbnails, uploaded inputs).
   Assert privacy at the app's surfaces (`/view`, `/cdn`, `/api/d`, `/api/download`), never at the bucket.
 - The bucket allows cross-origin GETs (`createBucket` in `scripts/e2e/run.ts`), as production's CDN does: the beautifier draws
   bucket images on a canvas ("source image could not be loaded" without it) and the player's `<audio>` is a CORS request.
-- The stack sets the S3 connection, `CDN_URL`, the fal keys, the signing secrets and `TRUSTED_PROXY_HOPS` in the app's
+- The stack sets the S3 connection, `CDN_URL`, the fal and Anthropic keys, the signing secrets and `TRUSTED_PROXY_HOPS` in the app's
   environment, which wins over the Vault, so Settings → Vault shows them as "From environment". `PROXY_ALLOWED_DOMAINS`
   is the one Vault entry the stack leaves unset.
 - The stack's platform settings lower the ShareX upload limit to 10 MiB (seeded by `scripts/e2e/run.ts` from

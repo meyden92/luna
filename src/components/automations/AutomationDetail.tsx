@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query';
 import {
   ClipboardList,
   Clock,
@@ -6,15 +7,18 @@ import {
   FlaskConical,
   FolderInput,
   Lock,
+  MessageCircleQuestion,
   MoreHorizontal,
   Play,
   Plus,
+  Sparkles,
   Tag,
   Trash2,
   Upload,
 } from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
 import { toast } from 'sonner';
+import { assistantStatusQueryOptions } from '@/components/assistant/assistant-status';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -49,11 +53,13 @@ import {
 } from '@/libs/flows/linear-flow';
 import { startViewTransition } from '@/libs/view-transition';
 import styles from './AutomationDetail.module.css';
+import { AutomationRuns } from './AutomationRuns';
 import { StepCard } from './StepCard';
 import { type FolderOption, StepFields, TriggerField } from './StepFields';
 
 const TRIGGER_ICONS: Record<TriggerType, typeof Upload> = {
   upload: Upload,
+  analysed: Sparkles,
   view: Eye,
   'form-submit': ClipboardList,
   schedule: Clock,
@@ -65,11 +71,18 @@ const STEP_ICONS: Record<StepType, typeof Upload> = {
   'route-folder': FolderInput,
   tag: Tag,
   privacy: Lock,
+  question: MessageCircleQuestion,
 };
 
-/** The "+ Add step" menu, grouped so a filter never reads as an action. */
+/** The "+ Add step" menu, grouped so a filter never reads as an action. A Question is offered only while the Assistant is enabled. */
 const STEP_MENU: { group: string; items: { type: StepType; label: string }[] }[] = [
-  { group: 'Filter', items: [{ type: 'condition', label: 'Only if…' }] },
+  {
+    group: 'Filter',
+    items: [
+      { type: 'condition', label: 'Only if…' },
+      { type: 'question', label: 'Ask the Assistant…' },
+    ],
+  },
   {
     group: 'Actions',
     items: [
@@ -81,6 +94,7 @@ const STEP_MENU: { group: string; items: { type: StepType; label: string }[] }[]
 ];
 
 type AutomationDetailProps = {
+  id: string;
   name: string;
   enabled: boolean;
   flow: LinearFlow;
@@ -98,6 +112,7 @@ type AutomationDetailProps = {
  * whose glow travels while the automation is on and stands still while paused.
  */
 function AutomationDetail({
+  id,
   name,
   enabled,
   flow,
@@ -109,6 +124,11 @@ function AutomationDetail({
   onDelete,
 }: AutomationDetailProps) {
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const { data: assistant } = useQuery(assistantStatusQueryOptions);
+  const menu = STEP_MENU.map((section) => ({
+    ...section,
+    items: section.items.filter((item) => item.type !== 'question' || assistant?.enabled === true),
+  }));
   const steps = useMemo(() => orderSteps(flow.steps), [flow.steps]);
   const summary = useMemo(() => summarizeFlow(flow, (folderId) => folders.find((folder) => folder.id === folderId)?.name), [flow, folders]);
   const incomplete = incompleteReason({ name, steps });
@@ -118,8 +138,8 @@ function AutomationDetail({
   // transition; editing a field in place does not.
   const addStep = (type: StepType) => {
     const step = createStep(type, folders[0]?.id);
-    // `orderSteps` keeps conditions ahead of actions, so a filter added last still
-    // runs before the move and tag steps already in the chain.
+    // `orderSteps` keeps conditions and Questions ahead of actions, so a filter added
+    // last still runs before the move and tag steps already in the chain.
     startViewTransition(() => onFlowChange({ ...flow, steps: orderSteps([...steps, step]) }), 'page');
   };
   const removeStep = (id: string) =>
@@ -251,7 +271,7 @@ function AutomationDetail({
                 Add step
               </DropdownMenuTrigger>
               <DropdownMenuContent className={styles.addMenu}>
-                {STEP_MENU.map((section) => (
+                {menu.map((section) => (
                   <DropdownMenuGroup key={section.group}>
                     <DropdownMenuLabel>{section.group}</DropdownMenuLabel>
                     {section.items.map((item) => {
@@ -274,6 +294,8 @@ function AutomationDetail({
 
           {incomplete ? <p className={styles.incomplete}>{incomplete}</p> : null}
         </div>
+
+        <AutomationRuns flowId={id} />
       </div>
 
       <AlertDialog

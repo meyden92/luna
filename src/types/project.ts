@@ -7,6 +7,8 @@ type File = typeof file.$inferSelect;
 type FileMetadata = typeof fileMetadata.$inferSelect;
 
 export type GalleryFile = Omit<File, 'updatedAt' | 'deletedAt' | 'sha256' | 'md5' | 'phash' | 'scrubReport' | 'moderationStatus'> & {
+  /** What the Assistant found in the image; null while it has no Analysis. */
+  analysis: { description: string; text: string } | null;
   metadata?: Omit<FileMetadata, 'createdAt' | 'updatedAt' | 'id' | 'fileId'>;
   folder?: {
     id: string;

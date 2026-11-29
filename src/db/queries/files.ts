@@ -1,8 +1,9 @@
 import type { SQL } from 'drizzle-orm';
-import { and, asc, count, desc, eq, gte, ilike, inArray, isNull, lte, not, or, sql, sum } from 'drizzle-orm';
+import { and, asc, count, desc, eq, exists, gte, ilike, inArray, isNull, lte, not, notExists, or, sql, sum } from 'drizzle-orm';
+import { mergeTags } from '@/libs/file-tags';
 import { type AuditHandle, updatedPairs, writeAuditLog, writeAuditLogs } from '../audit';
 import { db, type Tx } from '../client';
-import { file, fileMetadata, folder } from '../schema/files';
+import { file, fileAnalysis, fileMetadata, folder } from '../schema/files';
 import { generation, generationOutput } from '../schema/studio';
 import { containsInsensitive } from './like';
 import { ensureStorageQuotaAvailable } from './storage';
@@ -57,6 +58,8 @@ export type GalleryFilters = {
   fileTypeOperator?: 'is' | 'is not';
   folderId?: string | null;
   privacy?: 'public' | 'private';
+  /** Only images that have no Analysis. */
+  analysis?: 'missing';
   tags?: string[];
   tagsOperator?: 'is' | 'is not' | 'one of' | 'none of';
   excludeFoldered?: boolean;
@@ -81,7 +84,8 @@ const SORT_COLUMNS = {
  * and negation the relational `where` DSL cannot express.
  */
 function galleryConditions(ownerId: string, filters: GalleryFilters): (SQL | undefined)[] {
-  const { search, startDate, endDate, fileType, fileTypeOperator, folderId, privacy, tags, tagsOperator, excludeFoldered } = filters;
+  const { search, startDate, endDate, fileType, fileTypeOperator, folderId, privacy, analysis, tags, tagsOperator, excludeFoldered } =
+    filters;
 
   const conditions: (SQL | undefined)[] = [eq(file.ownerId, ownerId), eq(file.isDeleted, false)];
 
@@ -89,7 +93,16 @@ function galleryConditions(ownerId: string, filters: GalleryFilters): (SQL | und
   else if (excludeFoldered) conditions.push(sql`${file.folderId} IS NULL`);
 
   if (search) {
-    conditions.push(or(containsInsensitive(file.title, search), containsInsensitive(file.tags, search)));
+    const analysisMatches = db
+      .select({ one: sql`1` })
+      .from(fileAnalysis)
+      .where(
+        and(
+          eq(fileAnalysis.fileId, file.id),
+          or(containsInsensitive(fileAnalysis.description, search), containsInsensitive(fileAnalysis.text, search)),
+        ),
+      );
+    conditions.push(or(containsInsensitive(file.title, search), containsInsensitive(file.tags, search), exists(analysisMatches)));
   }
   if (startDate) conditions.push(gte(file.createdAt, new Date(startDate)));
   if (endDate) conditions.push(lte(file.createdAt, new Date(endDate)));
@@ -109,6 +122,13 @@ function galleryConditions(ownerId: string, filters: GalleryFilters): (SQL | und
   }
 
   if (privacy) conditions.push(eq(file.private, privacy === 'private'));
+
+  if (analysis === 'missing') {
+    conditions.push(
+      ilike(file.contentType, 'image/%'),
+      notExists(db.select({ one: sql`1` }).from(fileAnalysis).where(eq(fileAnalysis.fileId, file.id))),
+    );
+  }
 
   const tagList = (tags ?? []).map((tag) => tag.trim()).filter(Boolean);
   if (tagList.length > 0) {
@@ -172,12 +192,15 @@ export async function listGallery(ownerId: string, filters: GalleryFilters, hand
       private: file.private,
       size: file.size,
       contentType: file.contentType,
+      originalName: file.originalName,
+      analysis: { description: fileAnalysis.description, text: fileAnalysis.text },
       metadata: { width: fileMetadata.width, height: fileMetadata.height, duration: fileMetadata.duration },
       folder: { id: folder.id, name: folder.name, color: folder.color },
     })
     .from(file)
     .leftJoin(fileMetadata, eq(fileMetadata.fileId, file.id))
     .leftJoin(folder, eq(folder.id, file.folderId))
+    .leftJoin(fileAnalysis, eq(fileAnalysis.fileId, file.id))
     .where(and(...conditions))
     .orderBy(direction(sortColumn), direction(file.id))
     .limit(limit + 1);
@@ -295,6 +318,27 @@ export async function updateOwnedFile(
 
   if (after) await writeAuditLog(handle, { model: 'File', action: 'update', before, after, userId });
   return after;
+}
+
+/**
+ * Adds `tags` to a file's current tags through the audited update. The row
+ * stays locked from reading its tags to writing them, the same way an Analysis
+ * is saved, so tags written meanwhile (the Assistant's keywords, say) are kept
+ * rather than overwritten. Returns the merged tags, or undefined when the file
+ * is not the owner's.
+ */
+export async function addOwnedFileTags({ id, ownerId, tags }: { id: string; ownerId: string; tags: string[] }, userId: string | null) {
+  return db.transaction(async (tx) => {
+    const [current] = await tx
+      .select({ tags: file.tags })
+      .from(file)
+      .where(and(eq(file.id, id), eq(file.ownerId, ownerId)))
+      .for('update');
+    if (!current) return undefined;
+    const merged = mergeTags(current.tags, tags);
+    await updateOwnedFile({ id, ownerId, values: { tags: merged } }, userId, tx);
+    return merged;
+  });
 }
 
 /**

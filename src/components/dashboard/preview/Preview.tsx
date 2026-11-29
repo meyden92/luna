@@ -26,6 +26,8 @@ export type PreviewProps = {
   onVisibilityChange: (fileId: string, isPrivate: boolean) => void;
   onRename: (fileId: string, title: string) => void;
   onTagsChange: (fileId: string, tags: string[]) => void;
+  onRestoreOriginalName: (fileId: string) => void;
+  onAnalyse: (fileId: string) => void;
   /** The file whose name field should take focus when it opens, set by the card menu's "Rename". */
   renameFileId: string | null;
   /** Fetches the gallery's next page; absent when everything has loaded. */
@@ -107,6 +109,8 @@ export function Preview({
   onVisibilityChange,
   onRename,
   onTagsChange,
+  onRestoreOriginalName,
+  onAnalyse,
   renameFileId,
   onLoadMore,
   loadingMore,
@@ -412,6 +416,8 @@ export function Preview({
         onVisibilityChange={onVisibilityChange}
         onRename={onRename}
         onTagsChange={onTagsChange}
+        onRestoreOriginalName={onRestoreOriginalName}
+        onAnalyse={onAnalyse}
         autoFocusName={renameFileId === file.id}
       />
     </div>,

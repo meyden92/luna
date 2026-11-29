@@ -1,4 +1,4 @@
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import { type AuditHandle, writeAuditLog } from '../audit';
 import { db } from '../client';
 import { token } from '../schema/auth';
@@ -189,4 +189,26 @@ export async function completeFlowRun(
     .update(flowRun)
     .set({ status, duration, completedAt, logs, error: error ?? null, updatedAt: completedAt })
     .where(eq(flowRun.id, id));
+}
+
+/**
+ * The owner's most recent Runs of one flow, newest first. `itemCount` is how many
+ * files the Run carried; the items themselves stay in the table.
+ */
+export function listFlowRuns(ownerId: string, flowId: string, handle: AuditHandle = db) {
+  return handle
+    .select({
+      id: flowRun.id,
+      status: flowRun.status,
+      triggeredBy: flowRun.triggeredBy,
+      itemCount: sql<number>`coalesce(jsonb_array_length(${flowRun.items}), 0)`.mapWith(Number),
+      logs: flowRun.logs,
+      error: flowRun.error,
+      duration: flowRun.duration,
+      startedAt: flowRun.startedAt,
+    })
+    .from(flowRun)
+    .where(and(eq(flowRun.ownerId, ownerId), eq(flowRun.flowId, flowId)))
+    .orderBy(desc(flowRun.startedAt))
+    .limit(20);
 }

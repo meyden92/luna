@@ -1,0 +1,1 @@
+ALTER TABLE "assistant_settings" ADD COLUMN "replace_titles" boolean DEFAULT true NOT NULL;

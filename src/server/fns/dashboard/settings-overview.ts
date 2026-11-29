@@ -1,5 +1,6 @@
 import { createServerFn } from '@tanstack/react-start';
 import { endOfDay, format, startOfDay, subDays } from 'date-fns';
+import type { Locale } from '@/libs/locales';
 import { userIdFromCtx } from '@/server/middleware/context-helpers';
 import { appMiddleware } from '@/server/server-fn';
 
@@ -12,6 +13,8 @@ export interface SettingsOverview {
   isProfilePublic: boolean;
   bio: string | null;
   description: string | null;
+  assistantEnabled: boolean;
+  assistantLanguage: Locale;
   stats: { date: string; count: number }[];
   filecount: number;
   filesize: number;
@@ -25,6 +28,7 @@ export interface SettingsOverview {
     jpegQuality: number;
     folderId: string | null;
     flowId: string | null;
+    allowAssistant: boolean;
     createdAt: Date;
   }[];
   fileExtensions: { id: string; label: string; value: number; color: string }[];
@@ -91,6 +95,8 @@ export const getSettingsOverview = createServerFn({ method: 'GET' })
       isProfilePublic: user.isProfilePublic,
       bio: user.bio,
       description: user.description,
+      assistantEnabled: user.assistantEnabled,
+      assistantLanguage: user.assistantLanguage,
       stats: monthlyUploadStats,
       filecount: fileAggregate.fileCount,
       filesize: fileAggregate.totalBytes,
@@ -106,6 +112,7 @@ export const getSettingsOverview = createServerFn({ method: 'GET' })
         jpegQuality: token.jpegQuality,
         folderId: token.folderId,
         flowId: token.flowId,
+        allowAssistant: token.allowAssistant,
         createdAt: token.createdAt,
       })),
       fileExtensions,

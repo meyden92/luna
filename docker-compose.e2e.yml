@@ -70,6 +70,24 @@ services:
       timeout: 5s
       retries: 30
 
+  anthropic-fake:
+    # Stands in for Anthropic (tests/e2e/stack/anthropic-fake): the app's
+    # ANTHROPIC_BASE_URL points here, and the fake makes no outbound connections.
+    build:
+      context: tests/e2e/stack/anthropic-fake
+    image: lunashare-anthropic-fake:${E2E_IMAGE_TAG:?}
+    environment:
+      PORT: ${E2E_ANTHROPIC_PORT:?}
+      ANTHROPIC_API_KEY: ${E2E_ANTHROPIC_API_KEY:?}
+    ports:
+      # Published for the specs' control hooks (`/__control/*`).
+      - "127.0.0.1:${E2E_ANTHROPIC_PORT:?}:${E2E_ANTHROPIC_PORT:?}"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:${E2E_ANTHROPIC_PORT:?}/__control/health >/dev/null"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
   app:
     build:
       context: .
@@ -83,6 +101,8 @@ services:
       rustfs:
         condition: service_healthy
       fal-fake:
+        condition: service_healthy
+      anthropic-fake:
         condition: service_healthy
     environment:
       BETTER_AUTH_SECRET: ${E2E_BETTER_AUTH_SECRET:?}
@@ -110,6 +130,9 @@ services:
       FAL_QUEUE_BASE_URL: http://fal-fake:${E2E_FAL_PORT:?}
       FAL_REST_BASE_URL: http://fal-fake:${E2E_FAL_PORT:?}
       FAL_API_BASE_URL: http://fal-fake:${E2E_FAL_PORT:?}/v1
+      # A per-run dummy key, valid only at anthropic-fake: a test run never reaches Anthropic.
+      ANTHROPIC_API_KEY: ${E2E_ANTHROPIC_API_KEY:?}
+      ANTHROPIC_BASE_URL: http://anthropic-fake:${E2E_ANTHROPIC_PORT:?}
       # The suite plays the one reverse proxy in front of the app: each test
       # context sends its own `x-forwarded-for` (tests/e2e/fixtures/users.ts),
       # which is how it gets its own rate-limit bucket.

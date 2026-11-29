@@ -149,7 +149,7 @@ function SetEntryDialog({ name, fromEnv, onClose }: { name: VaultName; fromEnv: 
 
   const save = useAppMutation(saveVaultEntry, {
     successMessage: `${definition.label} saved`,
-    invalidates: [queryKeys.admin.vault, queryKeys.admin.storageStatus],
+    invalidates: [queryKeys.admin.vault, queryKeys.admin.storageStatus, queryKeys.assistant.status],
     onSuccess: onClose,
   });
 
@@ -219,7 +219,7 @@ function ClearEntryDialog({ name, onClose }: { name: VaultName; onClose: () => v
 
   const clear = useAppMutation(removeVaultEntry, {
     successMessage: `${definition.label} cleared`,
-    invalidates: [queryKeys.admin.vault, queryKeys.admin.storageStatus],
+    invalidates: [queryKeys.admin.vault, queryKeys.admin.storageStatus, queryKeys.assistant.status],
     onSuccess: onClose,
   });
 

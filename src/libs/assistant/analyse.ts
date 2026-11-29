@@ -36,7 +36,7 @@ function analysisInstructions(language: Locale, uploadedName: string): string {
     ...(isMeaninglessFileName(uploadedName)
       ? []
       : [`The file was uploaded as ${JSON.stringify(uploadedName)}; that name may tell the program, game or source it comes from.`]),
-    '- title: a short file name of 2 to 5 words naming only the main subject; details belong in the keywords.',
+    '- title: a short file name of 2 to 5 words naming only the main subject, without a file extension; details belong in the keywords.',
     `- keywords: the words the owner would type to find exactly this image again months later. First name what it is and where it comes from as specifically as possible; a specific name makes generic category words unnecessary. Describe what is visible only when it is the point of the image, as in a photo, not when it is incidental content of a game, app or website; in a photo describe the subject, not the photography. Usually 3 to 6, never more than ${ANALYSIS_KEYWORDS_MAX}, lowercase. Words that are merely written in the image are already found through its text.`,
     '- description: two or three sentences on what the image shows.',
     '- text: all text visible in the image, transcribed exactly as written and never translated; empty when there is none.',

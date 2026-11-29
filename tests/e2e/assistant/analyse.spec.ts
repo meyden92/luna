@@ -49,7 +49,7 @@ test('"Not analysed" lists the images without an Analysis and Analyse in the sel
   const user = await assistantUser(adminPage, browser, db, 'analyse-filter', false);
   const prefix = uniquePrefix('analyse-filter');
   await steerAssistantUser(stack, user.id, {
-    reply: { title: `${prefix} Analysed`, keywords: ['harbour'], description: 'A harbour.', text: '' },
+    reply: { title: `${prefix} Analysed`, source: [], subject: ['harbour'], description: 'A harbour.', text: '' },
   });
   const uploads = await uploadOwnFiles(user.page.request, prefix, [corpus.file(IMAGE), corpus.file(IMAGE), corpus.file('notes.txt')], {
     titleFor: (entry) => `${prefix} ${randomBytes(2).toString('hex')} ${entry.name}`,
@@ -112,7 +112,7 @@ test('analysing again keeps a title the User changed, does not bring back a remo
   const user = await assistantUser(adminPage, browser, db, 'analyse-again', false);
   const prefix = uniquePrefix('analyse-again');
   await steerAssistantUser(stack, user.id, {
-    reply: { title: `${prefix} First`, keywords: ['alpha', 'beta', 'gamma'], description: 'First look.', text: '' },
+    reply: { title: `${prefix} First`, source: [], subject: ['alpha', 'beta', 'gamma'], description: 'First look.', text: '' },
   });
   const [uploaded] = await uploadOwnFiles(user.page.request, prefix, [corpus.file(IMAGE)], { titleFor: meaninglessTitle });
 
@@ -129,7 +129,7 @@ test('analysing again keeps a title the User changed, does not bring back a remo
   const mine = `${prefix} Mine.jpg`;
   await db.update(file).set({ title: mine, tags: 'web-upload,alpha,gamma,mine' }).where(eq(file.id, uploaded!.id));
   await steerAssistantUser(stack, user.id, {
-    reply: { title: `${prefix} Second`, keywords: ['beta', 'delta'], description: 'Second look.', text: '' },
+    reply: { title: `${prefix} Second`, source: [], subject: ['beta', 'delta'], description: 'Second look.', text: '' },
   });
 
   await user.page.goto(`/dashboard?file=${uploaded!.id}`);
@@ -146,7 +146,7 @@ test('after Restore, analysing again leaves the restored name alone', async ({ a
   const user = await assistantUser(adminPage, browser, db, 'analyse-restored');
   const prefix = uniquePrefix('analyse-restored');
   await steerAssistantUser(stack, user.id, {
-    reply: { title: `${prefix} First`, keywords: ['alpha'], description: 'First look.', text: '' },
+    reply: { title: `${prefix} First`, source: [], subject: ['alpha'], description: 'First look.', text: '' },
   });
   const [uploaded] = await uploadOwnFiles(user.page.request, prefix, [corpus.file(IMAGE)], { titleFor: meaninglessTitle });
   const analysedTitle = `${prefix} First.jpg`;
@@ -159,7 +159,7 @@ test('after Restore, analysing again leaves the restored name alone', async ({ a
   await expect.poll(async () => (await fileRow(db, uploaded!.id)).title).toBe(uploaded!.title);
 
   await steerAssistantUser(stack, user.id, {
-    reply: { title: `${prefix} Second`, keywords: ['beta'], description: 'Second look.', text: '' },
+    reply: { title: `${prefix} Second`, source: [], subject: ['beta'], description: 'Second look.', text: '' },
   });
   const again = previewOf(user.page, uploaded!.title)
     .getByRole('region', { name: 'Analysis' })
@@ -180,7 +180,7 @@ test('Analyse reaches an image uploaded through a Token that excludes the Assist
   const user = await assistantUser(adminPage, browser, db, 'analyse-token');
   const prefix = uniquePrefix('analyse-token');
   await steerAssistantUser(stack, user.id, {
-    reply: { title: `${prefix} Analysed`, keywords: ['harbour'], description: 'A harbour.', text: '' },
+    reply: { title: `${prefix} Analysed`, source: [], subject: ['harbour'], description: 'A harbour.', text: '' },
   });
 
   const tokenName = `${prefix}-token`;

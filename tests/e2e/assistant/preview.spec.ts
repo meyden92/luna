@@ -44,7 +44,7 @@ test('an Analysis lands on the card without a reload', async ({ adminPage, brows
   // The meaningless name is what the search finds before the Analysis; as a keyword it keeps the card in the search after.
   const searchFor = title.replace('.jpg', '');
   await steerAssistantUser(stack, user.id, {
-    reply: { title: found.title, keywords: ['lighthouse', searchFor], description: found.description, text: found.text },
+    reply: { title: found.title, source: [], subject: ['lighthouse', searchFor], description: found.description, text: found.text },
     delay_ms: ANALYSIS_DELAY_MS,
   });
 
@@ -66,7 +66,7 @@ test('the Preview shows the Analysis live, copies the found text, and Restore br
   const prefix = uniquePrefix('preview-restore');
   const found = analysisFor(prefix);
   await steerAssistantUser(stack, user.id, {
-    reply: { title: found.title, keywords: ['lighthouse'], description: found.description, text: found.text },
+    reply: { title: found.title, source: [], subject: ['lighthouse'], description: found.description, text: found.text },
     delay_ms: ANALYSIS_DELAY_MS,
   });
   await user.page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
@@ -118,7 +118,7 @@ test('the shared page, embed and oEmbed of an analysed image carry its title and
   const prefix = uniquePrefix('preview-shared');
   const found = analysisFor(prefix);
   await steerAssistantUser(stack, user.id, {
-    reply: { title: found.title, keywords: ['lighthouse'], description: found.description, text: found.text },
+    reply: { title: found.title, source: [], subject: ['lighthouse'], description: found.description, text: found.text },
   });
 
   const [uploaded] = await uploadOwnFiles(user.page.request, prefix, [corpus.file(IMAGE)], { titleFor: meaninglessTitle });

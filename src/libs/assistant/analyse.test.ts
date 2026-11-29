@@ -15,11 +15,12 @@ function message(stopReason: Anthropic.StopReason, text: string): Anthropic.Mess
   } as unknown as Anthropic.Message;
 }
 
-const reply = { title: 'A cat', keywords: ['cat'], description: 'A cat on a sofa.', text: 'MEOW' };
+const reply = { title: 'A cat', source: [], subject: ['cat'], description: 'A cat on a sofa.', text: 'MEOW' };
+const analysis = { title: 'A cat', keywords: ['cat'], description: 'A cat on a sofa.', text: 'MEOW' };
 
 describe('analysisFromReply', () => {
   test('reads the structured reply of a normal end', () => {
-    expect(analysisFromReply(message('end_turn', JSON.stringify(reply)))).toEqual(reply);
+    expect(analysisFromReply(message('end_turn', JSON.stringify(reply)))).toEqual(analysis);
   });
 
   test('any other stop is a failure', () => {
@@ -32,13 +33,21 @@ describe('analysisFromReply', () => {
     expect(() => analysisFromReply(message('end_turn', '{"title":"x"}'))).toThrow();
   });
 
+  test('source and subject merge into the keywords, source first, a repeat across both counted once', () => {
+    const merged = analysisFromReply(
+      message('end_turn', JSON.stringify({ ...reply, source: ['Steam', 'Elder Scrolls'], subject: ['elder scrolls', 'quest log'] })),
+    );
+    expect(merged.keywords).toEqual(['steam', 'elder scrolls', 'quest log']);
+  });
+
   test('holds title and keywords to the limits the prompt asks for', () => {
     const long = analysisFromReply(
       message(
         'end_turn',
         JSON.stringify({
           title: ` ${'x'.repeat(100)} `,
-          keywords: ['Cat', 'cat', 'red, blue', ' ', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'],
+          source: ['Cat', 'red, blue', ' ', 'a', 'b'],
+          subject: ['cat', 'c', 'd', 'e', 'f', 'g', 'h', 'i'],
           description: ' d ',
           text: ' Ünïcode TEXT ',
         }),

@@ -49,7 +49,7 @@ test('an allowed image with a meaningless name gets a title and keywords, and is
   await steerAssistantUser(stack, user.id, {
     reply: {
       title: `${prefix} Red lighthouse`,
-      keywords: ['Lighthouse', 'harbor, coast'],
+      source: [], subject: ['Lighthouse', 'harbor, coast'],
       description: `A ${describedAs} at dusk.`,
       text: `${writtenOn} ONLY`,
     },
@@ -95,7 +95,7 @@ test('an image with a name that says something keeps it, gets keywords, and its 
   const user = await assistantUser(adminPage, browser, db, 'analysis-named');
   const prefix = uniquePrefix('analysis-named');
   await steerAssistantUser(stack, user.id, {
-    reply: { title: `${prefix} Red lighthouse`, keywords: ['lighthouse'], description: 'A lighthouse.', text: '' },
+    reply: { title: `${prefix} Red lighthouse`, source: [], subject: ['lighthouse'], description: 'A lighthouse.', text: '' },
   });
 
   const [uploaded] = await uploadOwnFiles(user.page.request, prefix, [corpus.file(IMAGE)], {
@@ -169,7 +169,7 @@ test('a failed Analysis leaves the uploaded image as it was', async ({ adminPage
   await assistantRequestOf(stack, refused.id);
 
   // A later Analysis landing means the failed ones have long been handled. The refused User's next reply is a normal one.
-  await steerAssistantUser(stack, refused.id, { reply: { title: 'Landed', keywords: [], description: 'Landed.', text: '' } });
+  await steerAssistantUser(stack, refused.id, { reply: { title: 'Landed', source: [], subject: [], description: 'Landed.', text: '' } });
   const [landed] = await uploadOwnFiles(refused.page.request, uniquePrefix('analysis-fail-sentinel'), [corpus.file(IMAGE)], {
     titleFor: meaninglessTitle,
   });
@@ -189,7 +189,7 @@ test('an image whose Analysis failed is listed under "Not analysed"', async ({ a
   const [failed] = await uploadOwnFiles(user.page.request, prefix, [corpus.file(IMAGE)], { titleFor: () => `${prefix} failed.jpg` });
   await assistantRequestOf(stack, user.id);
 
-  await steerAssistantUser(stack, user.id, { reply: { title: `${prefix} landed`, keywords: [], description: 'Landed.', text: '' } });
+  await steerAssistantUser(stack, user.id, { reply: { title: `${prefix} landed`, source: [], subject: [], description: 'Landed.', text: '' } });
   const [landed] = await uploadOwnFiles(user.page.request, prefix, [corpus.file(IMAGE)], { titleFor: meaninglessTitle });
   await expect.poll(async () => (await fileRow(db, landed!.id)).title, { timeout: 60_000 }).toBe(`${prefix} landed.jpg`);
 

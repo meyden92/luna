@@ -68,7 +68,7 @@ test('a rule on "A file is analysed" sees the keyword the Assistant added, the s
   const prefix = uniquePrefix('analysed');
   const keyword = `kw${randomBytes(3).toString('hex')}`;
   await steerAssistantUser(stack, user.id, {
-    reply: { title: `${prefix} Harbour`, keywords: [keyword], description: 'A harbour.', text: '' },
+    reply: { title: `${prefix} Harbour`, source: [], subject: [keyword], description: 'A harbour.', text: '' },
   });
 
   await user.page.goto('/dashboard');
@@ -102,7 +102,7 @@ test('a non-image upload never starts a rule on "A file is analysed"', async ({ 
   const user = await assistantUser(adminPage, browser, db, 'analysed-text');
   const prefix = uniquePrefix('analysed-text');
   await steerAssistantUser(stack, user.id, {
-    reply: { title: `${prefix} Harbour`, keywords: ['harbour'], description: 'A harbour.', text: '' },
+    reply: { title: `${prefix} Harbour`, source: [], subject: ['harbour'], description: 'A harbour.', text: '' },
   });
 
   await user.page.goto('/dashboard');

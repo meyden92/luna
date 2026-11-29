@@ -162,7 +162,7 @@ test('with titles off, an Analysis adds its keywords but leaves even a meaningle
   const user = await assistantUser(adminPage, browser, db, 'titles-off');
   const prefix = uniquePrefix('titles-off');
   await steerAssistantUser(stack, user.id, {
-    reply: { title: `${prefix} Red lighthouse`, keywords: ['lighthouse'], description: 'A lighthouse.', text: '' },
+    reply: { title: `${prefix} Red lighthouse`, source: [], subject: ['lighthouse'], description: 'A lighthouse.', text: '' },
   });
   const [before] = await db.select().from(assistantSettings).where(eq(assistantSettings.id, 'default'));
 

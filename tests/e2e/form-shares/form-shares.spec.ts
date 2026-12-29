@@ -8,7 +8,6 @@ import { seedFormShare } from '../utils/form-shares';
 import { clickUntil } from '../utils/hydration';
 
 // Form shares: a User sends sensitive values through a link, the recipient (no account) claims it and reveals them.
-// The first test creates its share in the builder; the others seed theirs with `seedFormShare`.
 //
 // The public claim limit (30 per minute) is keyed on the client address. Every context a test opens sends the same
 // one (the `extraHTTPHeaders` fixture), so the rate-limit test's visitor is refused too, and no other test is.
@@ -30,6 +29,8 @@ test('a User creates a form share in the builder and a recipient opens its link'
   await builder.getByPlaceholder('Label').fill('Password');
   await builder.getByPlaceholder('Value').fill(secret);
   await builder.getByRole('switch').click();
+  await builder.getByRole('combobox').last().click();
+  await workerPage.getByRole('option', { name: '30 days' }).click();
   await builder.getByRole('button', { name: 'Create & Copy Link' }).click();
   await expect(builder).toBeHidden();
   await expect(list.getByText(title)).toBeVisible();

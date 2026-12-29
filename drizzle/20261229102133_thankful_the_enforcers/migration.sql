@@ -1,0 +1,1 @@
+ALTER TABLE "form_share" ALTER COLUMN "expires_in_ms" SET DATA TYPE bigint USING "expires_in_ms"::bigint;

@@ -75,6 +75,10 @@ test('only the owner sets a Thumbnail, only on a live 3D model, and only up to 5
   expect(await sendThumbnail(workerRequest, url, model!.id, Buffer.from('no picture')), 'no picture').toMatchObject({
     error: expect.stringMatching(/unsupported image format/),
   });
+  const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="48"><rect width="64" height="48"/></svg>');
+  expect(await sendThumbnail(workerRequest, url, model!.id, svg), 'an SVG declared as WebP').toMatchObject({
+    error: expect.stringMatching(/neither WebP nor PNG/),
+  });
   expect(await sendThumbnail(workerRequest, url, document!.id, picture), 'no 3D model').toMatchObject({
     error: expect.stringMatching(/Not authorized to set/),
   });

@@ -74,7 +74,7 @@ export const setFilePrivacy = createServerFn({ method: 'POST' })
     return { id: fileInfo.id, isPrivate: data.isPrivate };
   });
 
-/** What a browser may send as the picture of a 3D model. */
+/** What a browser may send as the picture of a 3D model, which `toBlob` makes a PNG where it cannot encode WebP. */
 const MAX_MODEL_PICTURE_BYTES = 5 * 1024 * 1024;
 /** A viewer filling an 8K display; a flat picture of far more pixels fits into the bytes and takes long to decode. */
 const MAX_MODEL_PICTURE_PIXELS = 7680 * 4320;
@@ -108,7 +108,8 @@ export const setModelThumbnail = createServerFn({ method: 'POST' })
     const { storeThumbnail } = await import('@/libs/thumbnails');
     const { default: sharp } = await import('sharp');
     const picture = new Uint8Array(await data.image.arrayBuffer());
-    const { width, height } = await sharp(picture).metadata();
+    const { format, width, height } = await sharp(picture).metadata();
+    if (format !== 'webp' && format !== 'png') throw new Error('The picture is neither WebP nor PNG');
     if (width * height > MAX_MODEL_PICTURE_PIXELS) throw new Error('The picture has too many pixels');
     // Not the type the client declares: anything but an image type would skip the perceptual hash.
     const gate = await checkModerationGate(picture, 'image/webp');

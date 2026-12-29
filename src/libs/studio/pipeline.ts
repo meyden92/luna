@@ -38,6 +38,7 @@ import {
 import type { JsonValue } from '@/db/schema/json';
 import { throwIfAborted } from '@/libs/abort';
 import { FalError, type FalQueueStatus } from '@/libs/fal/client';
+import { createLogger } from '@/libs/logger';
 import { fileS3Key, getDownloadSignedUrl, getS3 } from '@/libs/S3Helper';
 import { renderStoragePath } from '@/libs/storage-paths';
 import { UserFacingError } from '@/libs/user-facing-error';
@@ -51,6 +52,8 @@ import { templateReferenceKeys } from './template-config';
 import { ACTIVE_GENERATION_STATUSES, type FieldConfig, type FileRef, type GenerationError, type VariableConfig } from './types';
 import { fileVariableTargets } from './variables';
 import { type GenerationView, toGenerationView } from './views';
+
+const log = createLogger('studio');
 
 /**
  * The server-side Generation pipeline: submit, poll, finish,
@@ -362,7 +365,7 @@ function generationError(error: unknown): GenerationError {
     };
   }
   if (error instanceof UserFacingError) return { message: error.message };
-  console.error('[studio] Generation failed outside fal:', error);
+  log.error('A Generation failed outside fal', { error });
   return { message: 'The Generation could not be started.' };
 }
 
@@ -385,7 +388,7 @@ export function startGenerationPoller(): void {
       if (state.polling || !isStudioEnabled()) return;
       state.polling = true;
       pollGenerations(webhooks)
-        .catch((error) => console.error('[studio] Poll failed:', error))
+        .catch((error) => log.error('Poll failed', { error }))
         .finally(() => {
           state.polling = false;
         });
@@ -400,7 +403,7 @@ export async function pollGenerations(webhooks: boolean): Promise<void> {
   for (const row of await failUnsubmittedGenerations(new Date(now - SUBMISSION_GRACE_MS))) await publishGeneration(row);
   const rows = await listGenerationsToPoll(webhooks ? new Date(now - WEBHOOK_GRACE_MS) : null);
   for (const row of rows) {
-    await checkGeneration(row).catch((error) => console.error(`[studio] Checking Generation ${row.id} failed:`, error));
+    await checkGeneration(row).catch((error) => log.error('Checking a Generation failed', { generationId: row.id, error }));
   }
 }
 
@@ -648,7 +651,7 @@ export async function deleteGeneration(userId: string, generationId: string): Pr
   publishStudioEvent(userId, { type: 'generation.deleted', id: generationId });
   // The Outputs are due now; deleting them here only saves waiting for the sweep, which retries whatever S3 kept.
   await expireOutputs(due, new Date()).catch((error) =>
-    console.error(`[studio] Deleting the Outputs of ${generationId} failed; the expiry sweep retries:`, error),
+    log.error('Deleting the Outputs of a Generation failed; the expiry sweep retries', { generationId, error }),
   );
 }
 
@@ -725,7 +728,7 @@ export async function saveOutputToFiles(userId: string, outputId: string): Promi
   // The Output keeps its own key until that object is gone; if deleting it fails, the expiry sweep finishes the move.
   await deleteObjects([output.s3Key])
     .then(() => setOutputKey(output.id, key))
-    .catch((error) => console.error(`[studio] Deleting the moved Output object ${output.s3Key} failed; the expiry sweep retries:`, error));
+    .catch((error) => log.error('Deleting a moved Output object failed; the expiry sweep retries', { key: output.s3Key, error }));
   const row = await getGeneration(output.generationId);
   if (row) await publishGeneration(row);
   return { fileId };

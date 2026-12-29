@@ -7,8 +7,11 @@ import {
   setTaskLastExecutionAt,
   setTaskNextExecutionAt,
 } from '@/db/queries/tasks';
+import { createLogger } from '@/libs/logger';
 import type { DatabaseTask, TaskWithStatus } from '@/types/tasks';
 import { validateTaskFunction } from './task-functions';
+
+const log = createLogger('tasks');
 
 export class DatabaseTaskLoader {
   static async loadEnabledTasks(): Promise<DatabaseTask[]> {
@@ -18,7 +21,7 @@ export class DatabaseTaskLoader {
       // Validate that all task functions exist
       const validTasks = tasks.filter((task) => {
         if (!validateTaskFunction(task.taskFunction)) {
-          console.warn(`⚠️ Task '${task.name}' references unknown function '${task.taskFunction}' - skipping`);
+          log.warn('Skipping a Task with an unknown function', { task: task.name, taskFunction: task.taskFunction });
           return false;
         }
         return true;
@@ -26,7 +29,7 @@ export class DatabaseTaskLoader {
 
       return validTasks;
     } catch (error) {
-      console.error('Failed to load tasks from database:', error);
+      log.error('Loading the enabled Tasks failed', { error });
       throw error;
     }
   }
@@ -35,7 +38,7 @@ export class DatabaseTaskLoader {
     try {
       return await listAllTasks();
     } catch (error) {
-      console.error('Failed to load all tasks from database:', error);
+      log.error('Loading all Tasks failed', { error });
       throw error;
     }
   }
@@ -44,7 +47,7 @@ export class DatabaseTaskLoader {
     try {
       return await getTaskById(taskId);
     } catch (error) {
-      console.error(`Failed to load task ${taskId}:`, error);
+      log.error('Loading a Task failed', { taskId, error });
       throw error;
     }
   }
@@ -54,7 +57,7 @@ export class DatabaseTaskLoader {
     try {
       return await getTaskByName(name);
     } catch (error) {
-      console.error(`Failed to load task '${name}':`, error);
+      log.error('Loading a Task by name failed', { task: name, error });
       throw error;
     }
   }
@@ -63,7 +66,7 @@ export class DatabaseTaskLoader {
     try {
       await setTaskNextExecutionAt(taskId, nextExecution);
     } catch (error) {
-      console.error(`Failed to update next execution time for task ${taskId}:`, error);
+      log.error('Updating the next execution time failed', { taskId, error });
       throw error;
     }
   }
@@ -72,7 +75,7 @@ export class DatabaseTaskLoader {
     try {
       await setTaskLastExecutionAt(taskId, new Date());
     } catch (error) {
-      console.error(`Failed to update last execution time for task ${taskId}:`, error);
+      log.error('Updating the last execution time failed', { taskId, error });
       throw error;
     }
   }
@@ -85,7 +88,7 @@ export class DatabaseTaskLoader {
         const cron = parseCronExpression(dbTask.cronExpression);
         nextExecution = cron.getNextDate();
       } catch (_error) {
-        console.warn(`Invalid cron expression for task '${dbTask.name}': ${dbTask.cronExpression}`);
+        log.warn('Invalid cron expression', { task: dbTask.name, cronExpression: dbTask.cronExpression });
       }
     }
 
@@ -122,13 +125,13 @@ export class DatabaseTaskLoader {
 
           await DatabaseTaskLoader.updateNextExecutionTime(task.id, nextExecution);
         } catch (error) {
-          console.warn(`Failed to calculate next execution for task '${task.name}':`, error);
+          log.warn('Calculating the next execution failed', { task: task.name, error });
         }
       });
 
       await Promise.allSettled(updatePromises);
     } catch (error) {
-      console.error('Failed to update next execution times:', error);
+      log.error('Updating the next execution times failed', { error });
       throw error;
     }
   }

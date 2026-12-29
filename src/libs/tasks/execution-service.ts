@@ -8,9 +8,12 @@ import {
 } from '@/db/queries/tasks';
 import type { JsonValue } from '@/db/schema/json';
 import { isAbortError } from '@/libs/abort';
+import { createLogger } from '@/libs/logger';
 import type { DatabaseTask, TaskExecutionContext, TaskExecutionLog, TaskExecutionResult, TaskStatus } from '@/types/tasks';
 import { DatabaseTaskLoader } from './db-loader';
 import { getTaskFunction } from './task-functions';
+
+const logger = createLogger('tasks');
 
 /** jsonb columns hold plain data; `Date` and `undefined` do not survive a round trip. */
 function toJson(value: unknown): JsonValue {
@@ -40,7 +43,7 @@ export class TaskExecutionService {
         data,
       };
       logs.push(logEntry);
-      console.log(`[Task:${task.name}] ${level.toUpperCase()}: ${message}`, data || '');
+      logger[level](message, { task: task.name, executionId, data });
     };
 
     try {

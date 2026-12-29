@@ -1,9 +1,13 @@
 import { parseCronExpression } from 'cron-schedule';
 import { TimerBasedCronScheduler as scheduler } from 'cron-schedule/schedulers/timer-based.js';
+import { createLogger, withLogContext } from '@/libs/logger';
+import { shutdownSignal, trackWork } from '@/libs/shutdown';
 import type { DatabaseTask, TaskExecutionContext, TaskExecutionResult, TaskWithStatus, TriggerType } from '@/types/tasks';
 import { DatabaseTaskLoader } from './db-loader';
 import { TaskExecutionService } from './execution-service';
 import { getTaskFunction } from './task-functions';
+
+const log = createLogger('tasks');
 
 declare global {
   var taskManager: TaskManager;
@@ -17,85 +21,54 @@ interface ScheduledTask {
   cron: ReturnType<typeof parseCronExpression>;
 }
 
-const SHUTDOWN_GRACE_MS = 30_000;
-const SHUTDOWN_POLL_MS = 250;
 const RETRY_BASE_DELAY_MS = 1000;
 const RETRY_MAX_DELAY_MS = 60_000;
 
 export class TaskManager {
   private scheduledTasks = new Map<string, ScheduledTask>();
   private runningTaskIds = new Set<string>();
-  private isShuttingDown = false;
 
   private constructor() {
-    this.setupGracefulShutdown();
+    shutdownSignal.addEventListener('abort', () => this.disarmScheduledTaskTimers(), { once: true });
   }
 
   public static getInstance(): TaskManager {
     if (!global.taskManager) {
-      console.log('Creating new TaskManager instance');
       global.taskManager = new TaskManager();
     }
     return global.taskManager;
   }
 
-  private setupGracefulShutdown(): void {
-    const shutdown = async (signal: NodeJS.Signals) => {
-      if (this.isShuttingDown) {
-        return;
-      }
-
-      console.log(`TaskManager: Graceful shutdown initiated (${signal})`);
-      this.isShuttingDown = true;
-      this.disarmScheduledTaskTimers();
-
-      try {
-        await this.drainRunningTasks();
-      } finally {
-        this.scheduledTasks.clear();
-        process.exit(0);
-      }
-    };
-
-    process.once('SIGTERM', () => void shutdown('SIGTERM'));
-    process.once('SIGINT', () => void shutdown('SIGINT'));
-  }
-
   public async initialize(): Promise<void> {
     try {
-      console.log('🚀 Initializing TaskManager with database tasks...');
-
       const tasks = await DatabaseTaskLoader.loadEnabledTasks();
-      console.log(`📋 Found ${tasks.length} enabled tasks in database`);
+      log.info('Scheduling the enabled Tasks', { count: tasks.length });
 
       for (const task of tasks) {
         await this.scheduleTask(task);
       }
 
       await DatabaseTaskLoader.updateAllNextExecutionTimes();
-
-      console.log('✅ TaskManager initialized successfully');
-      // this.listTasks();
     } catch (error) {
-      console.error('❌ Failed to initialize TaskManager:', error);
+      log.error('Scheduling the Tasks failed', { error });
       throw error;
     }
   }
 
   private async scheduleTask(task: DatabaseTask): Promise<void> {
-    if (this.isShuttingDown) {
-      console.log(`Task '${task.name}' was not scheduled because shutdown is in progress`);
+    if (shutdownSignal.aborted) {
+      log.info('Not scheduling a Task during shutdown', { task: task.name });
       return;
     }
 
     if (this.scheduledTasks.has(task.id)) {
-      console.log(`Task '${task.name}' is already scheduled`);
+      log.info('Task is already scheduled', { task: task.name });
       return;
     }
 
     const taskFunction = getTaskFunction(task.taskFunction);
     if (!taskFunction) {
-      console.error(`❌ Task '${task.name}' references unknown function '${task.taskFunction}' - skipping`);
+      log.error('Not scheduling a Task with an unknown function', { task: task.name, taskFunction: task.taskFunction });
       return;
     }
 
@@ -111,30 +84,29 @@ export class TaskManager {
       };
 
       scheduledTask.intervalId = scheduler.setInterval(cron, async () => {
-        if (this.isShuttingDown || this.isTaskRunning(task.id)) {
+        if (shutdownSignal.aborted || this.isTaskRunning(task.id)) {
           return;
         }
 
-        await this.executeScheduledTask(task.id);
+        await trackWork(withLogContext({ task: task.name }, () => this.executeScheduledTask(task.id)));
       });
 
       this.scheduledTasks.set(task.id, scheduledTask);
 
-      console.log(`✓ Task '${task.name}' scheduled with cron: ${task.cronExpression}`);
-      console.log(`  Next execution: ${cron.getNextDate().toLocaleString()}`);
+      log.info('Scheduled a Task', { task: task.name, cronExpression: task.cronExpression, next: cron.getNextDate() });
     } catch (error) {
-      console.error(`❌ Failed to schedule task '${task.name}':`, error);
+      log.error('Scheduling a Task failed', { task: task.name, error });
     }
   }
 
   private async executeScheduledTask(taskId: string): Promise<void> {
     const scheduledTask = this.scheduledTasks.get(taskId);
     if (!scheduledTask) {
-      console.error(`Scheduled task ${taskId} not found`);
+      log.error('Scheduled Task not found', { taskId });
       return;
     }
 
-    if (this.isShuttingDown || this.isTaskRunning(taskId)) {
+    if (shutdownSignal.aborted || this.isTaskRunning(taskId)) {
       return;
     }
 
@@ -143,16 +115,16 @@ export class TaskManager {
     try {
       const task = await DatabaseTaskLoader.loadTask(taskId);
       if (!task) {
-        console.error(`Task ${taskId} not found in database`);
+        log.error('Task not found in the database', { taskId });
         return;
       }
 
-      if (this.isShuttingDown) {
+      if (shutdownSignal.aborted) {
         return;
       }
 
       if (!task.enabled) {
-        console.log(`Task '${task.name}' is disabled, stopping scheduler`);
+        log.info('Unscheduling a disabled Task', { task: task.name });
         this.unscheduleTask(taskId);
         return;
       }
@@ -167,7 +139,7 @@ export class TaskManager {
 
       await this.executeLoadedTask(task, context);
     } catch (error) {
-      console.error(`Failed to execute scheduled task '${scheduledTask.name}':`, error);
+      log.error('Executing a scheduled Task failed', { task: scheduledTask.name, error });
     } finally {
       this.unmarkTaskRunning(taskId);
     }
@@ -184,7 +156,7 @@ export class TaskManager {
     }
 
     if (this.scheduledTasks.has(taskId)) {
-      console.log(`Task '${task.name}' is already scheduled`);
+      log.info('Task is already scheduled', { task: task.name });
       return;
     }
 
@@ -206,16 +178,16 @@ export class TaskManager {
     }
 
     this.scheduledTasks.delete(taskId);
-    console.log(`✓ Task '${scheduledTask.name}' unscheduled`);
+    log.info('Unscheduled a Task', { task: scheduledTask.name });
   }
 
   public async executeTaskNow(taskId: string, executedBy?: string): Promise<any> {
-    const result = await this.executeTaskForTrigger(taskId, executedBy ? 'manual' : 'api', executedBy);
+    const result = await trackWork(this.executeTaskForTrigger(taskId, executedBy ? 'manual' : 'api', executedBy));
     return result.result;
   }
 
   private async executeTaskForTrigger(taskId: string, triggeredBy: TriggerType, executedBy?: string): Promise<TaskExecutionResult> {
-    if (this.isShuttingDown) {
+    if (shutdownSignal.aborted) {
       throw new Error('Task manager is shutting down');
     }
 
@@ -231,7 +203,7 @@ export class TaskManager {
         throw new Error(`Task ${taskId} not found`);
       }
 
-      if (this.isShuttingDown) {
+      if (shutdownSignal.aborted) {
         throw new Error('Task manager is shutting down');
       }
 
@@ -265,8 +237,6 @@ export class TaskManager {
    * Reload tasks from database (useful after configuration changes)
    */
   public async reloadTasks(): Promise<void> {
-    console.log('🔄 Reloading tasks from database...');
-
     this.stopAllTasks();
     await this.initialize();
   }
@@ -301,7 +271,6 @@ export class TaskManager {
   }
 
   public stopAllTasks(): void {
-    console.log('Stopping all tasks...');
     this.disarmScheduledTaskTimers();
     this.scheduledTasks.clear();
   }
@@ -312,20 +281,6 @@ export class TaskManager {
         scheduler.clearTimeoutOrInterval(scheduledTask.intervalId);
         scheduledTask.intervalId = null;
       }
-    }
-  }
-
-  private async drainRunningTasks(): Promise<void> {
-    const deadline = Date.now() + SHUTDOWN_GRACE_MS;
-
-    while (this.getRunningTaskCount() > 0 && Date.now() < deadline) {
-      console.log(`TaskManager: waiting for ${this.getRunningTaskCount()} running task(s) to finish before shutdown`);
-      await new Promise<void>((resolve) => setTimeout(resolve, SHUTDOWN_POLL_MS));
-    }
-
-    const remainingTasks = this.getRunningTaskCount();
-    if (remainingTasks > 0) {
-      console.warn(`TaskManager: shutdown grace period elapsed with ${remainingTasks} task(s) still running`);
     }
   }
 
@@ -341,7 +296,7 @@ export class TaskManager {
         return result;
       }
 
-      if (!result.shouldRetry || this.isShuttingDown) {
+      if (!result.shouldRetry || shutdownSignal.aborted) {
         if (!result.shouldRetry && currentTask.maxRetries > 0 && currentTask.retryCount >= currentTask.maxRetries) {
           await TaskExecutionService.resetRetryCount(currentTask.id);
         }
@@ -349,10 +304,10 @@ export class TaskManager {
       }
 
       const retryDelay = Math.min(2 ** currentTask.retryCount * RETRY_BASE_DELAY_MS, RETRY_MAX_DELAY_MS);
-      console.log(`TaskManager: retrying '${currentTask.name}' in ${retryDelay}ms`);
+      log.info('Retrying a Task', { task: currentTask.name, delayMs: retryDelay });
       await new Promise<void>((resolve) => setTimeout(resolve, retryDelay));
 
-      if (this.isShuttingDown) {
+      if (shutdownSignal.aborted) {
         return result;
       }
 
@@ -386,42 +341,6 @@ export class TaskManager {
 
   private isTaskRunning(taskId: string): boolean {
     return this.runningTaskIds.has(taskId);
-  }
-
-  public async listTasks(): Promise<void> {
-    const tasks = await this.getAllTasksStatus();
-
-    if (tasks.length === 0) {
-      console.log('No tasks found in database');
-      return;
-    }
-
-    console.log(`\n📋 Database Tasks (${tasks.length}):\n`);
-
-    for (const task of tasks) {
-      const statusIcon = task.isRunning ? '🔄' : task.isScheduled ? '⏰' : task.status === 'disabled' ? '❌' : '⏸️';
-
-      console.log(`${statusIcon} ${task.name} (${task.id})`);
-      console.log(`   Description: ${task.description}`);
-      console.log(`   Function: ${task.taskFunction}`);
-      console.log(`   Schedule: ${task.cronExpression}`);
-      console.log(`   Status: ${task.status} | Enabled: ${task.enabled}`);
-
-      if (task.nextExecution) {
-        console.log(`   Next run: ${task.nextExecution.toLocaleString()}`);
-      }
-
-      if (task.lastExecution) {
-        const lastExec = task.lastExecution;
-        const resultIcon = lastExec.status === 'success' ? '✅' : '❌';
-        console.log(`   Last run: ${resultIcon} ${lastExec.startedAt.toLocaleString()} (${lastExec.duration || 0}ms)`);
-        if (lastExec.error) {
-          console.log(`   Last error: ${lastExec.error}`);
-        }
-      }
-
-      console.log('');
-    }
   }
 
   public getRunningTaskCount(): number {

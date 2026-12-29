@@ -2,11 +2,14 @@ import { DeleteObjectCommand } from '@aws-sdk/client-s3';
 import { Upload } from '@aws-sdk/lib-storage';
 import { createServerFn } from '@tanstack/react-start';
 import { createGeneratedFile, getOwnedImageFile } from '@/db/queries/files';
+import { createLogger } from '@/libs/logger';
 import { fileS3Key, getPrivateSignedUrl, getS3, publicUploadAcl } from '@/libs/S3Helper';
 import { getCDNImage } from '@/libs/utils';
 import { type BeautifierSourceFile, beautifierSourceFileQuerySchema, saveBeautifiedImageSchema } from '@/schemas/beautifier-schema';
 import { userIdFromCtx } from '@/server/middleware/context-helpers';
 import { appMiddleware } from '@/server/server-fn';
+
+const log = createLogger('beautifier');
 
 export type BeautifierSourceFileResult = { status: 'ok'; file: BeautifierSourceFile } | { status: 'not-found' } | { status: 'not-image' };
 
@@ -50,7 +53,7 @@ async function deleteUploadedObject(key: string): Promise<void> {
   try {
     await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
   } catch (error) {
-    console.error('Failed to delete beautifier upload after database error', error);
+    log.error('Deleting an upload after a database error failed', { key, error });
   }
 }
 

@@ -182,6 +182,17 @@ the Vault.
 docker compose up -d
 ```
 
+`/api/health` answers 200 while the database responds and 503 when it does not.
+
+On SIGTERM the server stops accepting connections and finishes what is running:
+open requests get 20 seconds, and the whole shutdown, with Automations, Analyses
+and Tasks, takes at most 25. Give the container at least 30 seconds before it is
+killed (`stop_grace_period`; Docker's default is 10).
+
+Production logs are one JSON object per line. `requestId` ties the lines of one
+request together, background work it started included, and is sent to the client
+as `X-Request-Id`.
+
 After the image is pushed, the `deploy` job calls Coolify's deploy webhook. Its
 URL and an API token with the `deploy` permission live in the `DEPLOY_WEBHOOK_URL`
 and `DEPLOY_TOKEN` repository secrets; the job fails when either is missing.

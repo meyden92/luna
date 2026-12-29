@@ -1,11 +1,14 @@
 import { parseCronExpression } from 'cron-schedule';
 import { createTask, deleteTask, getTaskByName, updateTaskDefinition } from '@/db/queries/tasks';
 import type { JsonValue } from '@/db/schema/json';
+import { createLogger } from '@/libs/logger';
 import type { DatabaseTask, TaskFormData } from '@/types/tasks';
 import { DatabaseTaskLoader } from './db-loader';
 import { TaskExecutionService } from './execution-service';
 import { validateTaskFunction } from './task-functions';
 import { TaskManager } from './task-manager';
+
+const log = createLogger('tasks');
 
 export class TaskSyncService {
   /**
@@ -57,7 +60,7 @@ export class TaskSyncService {
       await taskManager.enableTask(task.id);
     }
 
-    console.log(`✅ Created task '${task.name}' (${task.id})`);
+    log.info('Created a Task', { task: task.name, taskId: task.id });
     return task;
   }
 
@@ -141,7 +144,7 @@ export class TaskSyncService {
       }
     }
 
-    console.log(`✅ Updated task '${updatedTask.name}' (${taskId})`);
+    log.info('Updated a Task', { task: updatedTask.name, taskId });
     return updatedTask;
   }
 
@@ -159,7 +162,7 @@ export class TaskSyncService {
       throw new Error(`Task ${taskId} not found`);
     }
 
-    console.log(`✅ Deleted task '${deleted.name}' (${taskId})`);
+    log.info('Deleted a Task', { task: deleted.name, taskId });
   }
 
   /**
@@ -183,7 +186,7 @@ export class TaskSyncService {
     const taskManager = TaskManager.getInstance();
     await taskManager.enableTask(taskId);
 
-    console.log(`✅ Enabled task '${task.name}' (${taskId})`);
+    log.info('Enabled a Task', { task: task.name, taskId });
     return task;
   }
 
@@ -200,7 +203,7 @@ export class TaskSyncService {
     const taskManager = TaskManager.getInstance();
     await taskManager.disableTask(taskId);
 
-    console.log(`✅ Disabled task '${task.name}' (${taskId})`);
+    log.info('Disabled a Task', { task: task.name, taskId });
     return task;
   }
 
@@ -233,7 +236,7 @@ export class TaskSyncService {
         updated++;
       } catch (error) {
         failed.push(taskId);
-        console.error(`Failed to ${enabled ? 'enable' : 'disable'} task ${taskId}:`, error);
+        log.error(enabled ? 'Enabling a Task failed' : 'Disabling a Task failed', { taskId, error });
       }
     }
 
@@ -253,7 +256,7 @@ export class TaskSyncService {
         deleted++;
       } catch (error) {
         failed.push(taskId);
-        console.error(`Failed to delete task ${taskId}:`, error);
+        log.error('Deleting a Task failed', { taskId, error });
       }
     }
 
@@ -273,7 +276,7 @@ export class TaskSyncService {
         imported++;
       } catch (error) {
         failed.push(taskData.name);
-        console.error(`Failed to import task '${taskData.name}':`, error);
+        log.error('Importing a Task failed', { task: taskData.name, error });
       }
     }
 

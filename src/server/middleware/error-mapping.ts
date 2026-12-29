@@ -1,7 +1,10 @@
 import { createMiddleware } from '@tanstack/react-start';
 import { ZodError } from 'zod';
+import { createLogger } from '@/libs/logger';
 import { ForbiddenError, UnauthorizedError } from '@/libs/rbac/errors';
 import { UserFacingError } from '@/libs/user-facing-error';
+
+const log = createLogger('http');
 
 export class RateLimitError extends Error {
   retryAfterMs: number;
@@ -50,7 +53,7 @@ export const errorMappingMiddleware = createMiddleware({ type: 'request' }).serv
     if (!mapped) throw err;
     const { pathname } = new URL(request.url);
     if (mapped.body.code !== 'UNAUTHORIZED' && mapped.body.code !== 'VALIDATION_FAILED') {
-      console.error(`[${request.method} ${pathname}]`, err);
+      log.error('Request refused', { method: request.method, path: pathname, status: mapped.status, error: err });
     }
     return new Response(JSON.stringify(mapped.body), {
       status: mapped.status,

@@ -36,12 +36,13 @@ test('an unknown route shows the not-found page with status 404', async ({ page 
   await expect(page).toHaveURL(/\/$/);
 });
 
-test('/api/health reports ok with a build and a timestamp', async ({ request }) => {
+test('/api/health reports ok with the database, a build and a timestamp, and names the request', async ({ request }) => {
   const response = await request.get('/api/health');
 
   expect(response.status()).toBe(200);
   const body = await response.json();
-  expect(body).toMatchObject({ status: 'ok' });
+  expect(body).toMatchObject({ status: 'ok', database: 'ok' });
   expect(body.build).toEqual(expect.objectContaining({ commit: expect.any(String), time: expect.any(String) }));
   expect(Number.isNaN(Date.parse(body.timestamp))).toBe(false);
+  expect(response.headers()['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);
 });

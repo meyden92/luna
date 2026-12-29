@@ -6,12 +6,16 @@ import type { token } from '@/db/schema/auth';
 import type { JsonValue } from '@/db/schema/json';
 import { queueUploadAnalysis, uploadAssistantAllowed } from '@/libs/assistant/analysis';
 import { dispatchFlowTrigger } from '@/libs/flows/run-flow';
+import { createLogger } from '@/libs/logger';
 import { inspectMetadata } from '@/libs/metadata-scrubber';
 import { checkModerationGate, createModerationCase } from '@/libs/moderation/hash-gate';
 import { getCdnUrl } from '@/libs/runtime-config';
 import { getS3 } from '@/libs/S3Helper';
+import { trackWork } from '@/libs/shutdown';
 import { StorageQuotaExceededError, storageQuotaExceededPayload } from '@/libs/storage-quota';
 import { resolveUploadContentType } from '@/libs/upload-content-type';
+
+const log = createLogger('sharex');
 
 /** The Token options that shape a ShareX upload. */
 export type SharexUploadSettings = Pick<
@@ -77,7 +81,7 @@ export async function storeSharexUpload(userId: string, settings: SharexUploadSe
         }
       }
     } catch (processingError) {
-      console.error('ShareX image processing failed, uploading original:', processingError);
+      log.error('Image processing failed, uploading the original', { error: processingError });
     }
   }
 
@@ -91,7 +95,7 @@ export async function storeSharexUpload(userId: string, settings: SharexUploadSe
       const { width, height } = await sharp(uploadBuffer).metadata();
       if (width && height) imageDimensions = { width, height };
     } catch (metadataError) {
-      console.error('ShareX image dimension extraction failed:', metadataError);
+      log.error('Reading the image dimensions failed', { error: metadataError });
     }
   }
 
@@ -157,13 +161,15 @@ export async function storeSharexUpload(userId: string, settings: SharexUploadSe
 
   // ShareX has no way to ask for a private upload.
   const assistantAllowed = await uploadAssistantAllowed({ ownerId: userId, tokenAllows: settings.allowAssistant, privateAtUpload: false });
-  void dispatchFlowTrigger(
-    'upload',
-    userId,
-    [{ fileId: dbResult.id, title: dbResult.title, contentType: dbResult.contentType, tags: dbResult.tags, assistantAllowed }],
-    settings.flowId,
+  void trackWork(
+    dispatchFlowTrigger(
+      'upload',
+      userId,
+      [{ fileId: dbResult.id, title: dbResult.title, contentType: dbResult.contentType, tags: dbResult.tags, assistantAllowed }],
+      settings.flowId,
+    ),
   );
-  void queueUploadAnalysis({ fileId: dbResult.id, ownerId: userId, contentType: dbResult.contentType, assistantAllowed });
+  void trackWork(queueUploadAnalysis({ fileId: dbResult.id, ownerId: userId, contentType: dbResult.contentType, assistantAllowed }));
 
   return new Response(
     JSON.stringify({

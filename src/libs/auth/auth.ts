@@ -2,6 +2,7 @@ import { betterAuth } from 'better-auth';
 import { admin as adminPlugin, username as usernamePlugin } from 'better-auth/plugins';
 import { tanstackStartCookies } from 'better-auth/tanstack-start';
 import { applyDefaultStorageQuota, auditUserCreated, authDatabaseAdapter } from '@/db/queries/auth';
+import { createLogger } from '@/libs/logger';
 import { isValidUsername, PASSWORD_MIN_LENGTH, USERNAME_MAX_LENGTH, USERNAME_MIN_LENGTH } from '@/schemas/credentials-schema';
 import { clientIp } from '../client-ip';
 import { env } from '../env';
@@ -9,6 +10,8 @@ import { ensureUserHasDefaultGroup } from '../rbac/default-group';
 import { getConfig } from '../vault/vault';
 import { AUTH_COOKIE_PREFIX } from './cookie-prefix';
 import { creationActor } from './creation-actor';
+
+const log = createLogger('auth');
 
 const CLIENT_IP_HEADER = 'x-lunashare-client-ip';
 
@@ -47,10 +50,7 @@ export const auth = betterAuth({
           try {
             await ensureUserHasDefaultGroup(user.id);
           } catch (error) {
-            console.error('[RBAC] Failed to assign default group to new user', {
-              userId: user.id,
-              error,
-            });
+            log.error('Assigning the default group to a new user failed', { userId: user.id, error });
           }
           const storageQuotaMiB = await applyDefaultStorageQuota(user.id);
           // Better-Auth's adapter writes through Drizzle directly, so this is

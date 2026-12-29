@@ -1,6 +1,9 @@
 import { createTask, getTaskByName, updateTaskDefinition } from '@/db/queries/tasks';
 import type { JsonValue } from '@/db/schema/json';
+import { createLogger } from '@/libs/logger';
 import { TaskManager } from './task-manager';
+
+const log = createLogger('tasks');
 
 type DefaultTask = {
   name: string;
@@ -108,9 +111,9 @@ export async function initializeTasks() {
     const taskManager = TaskManager.getInstance();
     await taskManager.initialize();
 
-    console.info('✅ TaskManager initialized successfully with database tasks');
+    log.info('Tasks initialized');
   } catch (error) {
-    console.error('❌ Failed to initialize TaskManager:', error);
+    log.error('Initializing the Tasks failed', { error });
     throw error;
   }
 }

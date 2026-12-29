@@ -1,8 +1,11 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { getGenerationByRequestId } from '@/db/queries/generations';
 import { verifyFalWebhook } from '@/libs/fal/webhook';
+import { createLogger } from '@/libs/logger';
 import { falWebhookKeys, isStudioEnabled, studioWebhookTarget } from '@/libs/studio/config';
 import { finishGeneration } from '@/libs/studio/pipeline';
+
+const log = createLogger('studio');
 
 /**
  * fal's delivery of a finished request. Authenticated by fal's ED25519
@@ -26,7 +29,9 @@ async function handle(request: Request): Promise<Response> {
   // Unknown: possibly delivered before submit stored the request id. fal retries.
   if (!row) return new Response(null, { status: 404 });
 
-  void finishGeneration(row.id).catch((error) => console.error(`[studio] Finishing Generation ${row.id} from its webhook failed:`, error));
+  void finishGeneration(row.id).catch((error) =>
+    log.error('Finishing a Generation from its webhook failed', { generationId: row.id, error }),
+  );
   return new Response(null, { status: 200 });
 }
 

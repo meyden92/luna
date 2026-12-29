@@ -3,6 +3,8 @@
  * at import time — which is what makes it testable without an environment.
  */
 
+import { shutdownSignal } from './shutdown';
+
 const SSE_HEADERS = {
   'Content-Type': 'text/event-stream',
   'Cache-Control': 'no-cache',
@@ -48,6 +50,7 @@ export function createSseWriter(
     closed = true;
     if (heartbeat) clearInterval(heartbeat);
     options.signal?.removeEventListener('abort', close);
+    shutdownSignal.removeEventListener('abort', close);
     try {
       controller.close();
     } catch {
@@ -75,7 +78,10 @@ export function createSseWriter(
   // A disconnect fires the signal but not necessarily `close()`, and a
   // heartbeat left ticking would keep the request alive for its whole poll.
   options.signal?.addEventListener('abort', close, { once: true });
+  // An open stream would hold up the server's shutdown; the client reconnects to the next instance.
+  shutdownSignal.addEventListener('abort', close, { once: true });
   if (options.heartbeatMs) heartbeat = setInterval(() => write(': ping\n\n'), options.heartbeatMs);
+  if (shutdownSignal.aborted) close();
 
   return { send, close };
 }

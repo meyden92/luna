@@ -1,4 +1,7 @@
 import type { GetObjectCommandOutput } from '@aws-sdk/client-s3';
+import { createLogger } from '@/libs/logger';
+
+const log = createLogger('egress');
 
 /**
  * Passes `source` through and reports the bytes the client took, once: when it
@@ -11,7 +14,7 @@ export function meteredStream(source: ReadableStream<Uint8Array>, report: (bytes
   let cancelled = false;
   let finished: Promise<void> | undefined;
   const finish = () => {
-    finished ??= report(bytes).catch((error) => console.error('[egress] Recording a delivery failed:', error));
+    finished ??= report(bytes).catch((error) => log.error('Recording a delivery failed', { error }));
     return finished;
   };
 

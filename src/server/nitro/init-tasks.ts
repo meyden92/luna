@@ -1,10 +1,13 @@
 import { definePlugin } from 'nitro';
 import { getTaskByName } from '@/db/queries/tasks';
 import { sweepDownloadTemp } from '@/libs/downloads/runner';
+import { createLogger } from '@/libs/logger';
 import { startGenerationPoller } from '@/libs/studio/pipeline';
 import { initializeTasks, UPDATE_YT_DLP_TASK_NAME } from '@/libs/tasks/init';
 import { TaskManager } from '@/libs/tasks/task-manager';
 import { ensureVaultLoaded } from '@/libs/vault/vault';
+
+const log = createLogger('startup');
 
 // Nitro startup plugin: runs once when the server boots. Replaces the old Next.js
 // `instrumentation.ts` (`register()` + `NEXT_RUNTIME`), which TanStack Start never
@@ -18,7 +21,7 @@ export default definePlugin(() => {
   try {
     sweepDownloadTemp();
   } catch (error) {
-    console.error('✗ Failed to sweep Download temp files:', error);
+    log.error('Sweeping Download temp files failed', { error });
   }
   const vaultLoaded = ensureVaultLoaded();
   vaultLoaded
@@ -29,13 +32,13 @@ export default definePlugin(() => {
       await TaskManager.getInstance()
         .executeTaskNow(task.id)
         .catch((error) => {
-          console.error('✗ Boot run of yt-dlp update failed:', error);
+          log.error('Boot run of the yt-dlp update failed', { error });
         });
     })
     .catch((error) => {
-      console.error('✗ Failed to initialize cron jobs:', error);
+      log.error('Initializing the scheduled Tasks failed', { error });
     });
   vaultLoaded.then(startGenerationPoller).catch((error) => {
-    console.error('✗ Failed to start the Generation poller:', error);
+    log.error('Starting the Generation poller failed', { error });
   });
 });

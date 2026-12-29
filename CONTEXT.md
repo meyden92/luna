@@ -62,15 +62,23 @@ nullable folder.
 _Avoid_: Filter, view, folder selection
 
 **Preview**:
-The full-screen view of one file, with the image on a stage and its details
-beside it. The thumbnail grows into it and back.
+The full-screen view of one file, with the image, video or 3D model on a stage
+and its details beside it. The thumbnail grows into it and back.
 _Avoid_: Lightbox, modal, viewer
 
 **Thumbnail**:
-The small still copy of an image that Files shows on its cards. Made when the
-image is stored; an image without one shows itself instead. The Preview's stage
-always shows the original.
+The small still picture of an image or a 3D model that Files shows on its cards.
+An image gets one when it is stored and shows itself while it has none. A 3D
+model gets one when it is uploaded in the browser, or else when its owner first
+opens it in the Preview, and shows an icon until then. The Preview's stage always
+shows the original.
 _Avoid_: Rendition, preview image
+
+**3D model**:
+A file holding a three-dimensional object that people can turn around in the
+browser, uploaded by a User or saved from an Output. Always written with "3D":
+a bare Model is an AI model in the Studio.
+_Avoid_: Model, mesh, GLB, object
 
 **Snippet**:
 A piece of text or code a User saves and shares by link. The code calls the table

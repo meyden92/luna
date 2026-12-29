@@ -1,3 +1,7 @@
+import { createLogger } from './logger';
+
+const log = createLogger('storage');
+
 type SetAccess = (fileId: string, isPrivate: boolean) => Promise<void>;
 type DeletableFile = { id: string; private: boolean };
 
@@ -22,7 +26,7 @@ async function setFilesAccess(files: DeletableFile[], isPrivate: (file: Deletabl
 }
 
 function logRollbackFailure(error: unknown): void {
-  console.error('Could not put the access of files back:', error);
+  log.error('Could not put the access of files back', { error });
 }
 
 /** Takes the direct storage links of files offline. Call before marking them deleted: when it throws, none may be. */

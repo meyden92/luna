@@ -13,7 +13,7 @@ export function StorageStatusBanner() {
       <Alert className={styles.banner}>
         <AlertTitle>Private files share the public bucket</AlertTitle>
         <AlertDescription>
-          Only the storage provider’s per-object permissions keep them private, and some providers ignore those. Set a private bucket in the{' '}
+          Only the storage provider’s per-object permissions keep them private, and some providers have none. Set a private bucket in the{' '}
           <Link to="/admin/settings/vault">Vault</Link>, then run <code>move-files-to-private-bucket</code> under{' '}
           <Link to="/admin/tasks">Tasks</Link>.
         </AlertDescription>

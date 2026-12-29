@@ -2,8 +2,11 @@ import { GetObjectCommand } from '@aws-sdk/client-s3';
 import sharp from 'sharp';
 import { listImagesMissingDimensions, upsertFileDimensions } from '@/db/queries/tasks';
 import { isAbortError, throwIfAborted } from '@/libs/abort';
+import { createLogger } from '@/libs/logger';
 import { fileLocation, getS3 } from '@/libs/S3Helper';
 import type { TaskFunction } from '@/types/tasks';
+
+const log = createLogger('tasks');
 
 const BATCH_SIZE = 25;
 
@@ -38,7 +41,7 @@ export const rescanImageDimensionsExecutor: TaskFunction = async (...args) => {
         } catch (error) {
           if (signal.aborted || isAbortError(error)) throw error;
           results.failed++;
-          console.error(`[Task:rescanImageDimensions] Failed to rescan file ${file.id}:`, error);
+          log.error('Rescanning a file failed', { fileId: file.id, error });
         }
       }),
     );

@@ -118,7 +118,8 @@ export const token = pgTable(
   {
     id: text('id').primaryKey(),
     name: varchar('name', { length: 100 }).notNull(),
-    key: varchar('key', { length: 64 }).notNull().unique(),
+    /** SHA-256 of the lower-cased key, in hex. The key itself is shown once at creation and never stored. */
+    keyHash: varchar('key_hash', { length: 64 }).notNull().unique(),
     userId: text('user_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
@@ -135,5 +136,5 @@ export const token = pgTable(
     allowAssistant: boolean('allow_assistant').default(true).notNull(),
   },
   // folderId has no index in the source dump, unlike flowId — reproduced as-is.
-  (t) => [index('token_key_idx').on(t.key), index('token_userId_idx').on(t.userId), index('token_flowId_idx').on(t.flowId)],
+  (t) => [index('token_key_idx').on(t.keyHash), index('token_userId_idx').on(t.userId), index('token_flowId_idx').on(t.flowId)],
 );

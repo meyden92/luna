@@ -3,9 +3,9 @@ import { expect } from '@playwright/test';
 import { test } from '../fixtures/test';
 import { clickUntil } from '../utils/hydration';
 import { uniquePrefix } from '../utils/own-files';
-import { createToken, filePart, revokeToken, sharexPost, storedFile, withToken } from '../utils/uploads';
+import { createToken, filePart, openNewToken, revokeToken, sharexPost, storedFile } from '../utils/uploads';
 
-// Settings → Uploads & ShareX: Tokens, the ShareX config they feed, and the upload defaults.
+// Settings → Uploads & ShareX: Tokens, the ShareX config handed out with a new one, and the upload defaults.
 // Serial, so the stack's ShareX concurrency of 2 is never approached.
 test.describe.configure({ mode: 'serial' });
 
@@ -59,15 +59,14 @@ test('the downloaded ShareX config, used as it is, uploads a file and hands back
   const bytes = readFileSync(entry.path);
   const title = `${uniquePrefix('tok-sxcu')} ${entry.name}`;
 
-  await withToken(workerPage, 'tok-sxcu', async () => {
-    await workerPage.goto('/settings');
-    const downloadButton = workerPage.getByRole('button', { name: 'Download config' });
-    await expect(downloadButton).toBeEnabled();
+  const tokenName = uniquePrefix('tok-sxcu');
+  const reveal = await openNewToken(workerPage, tokenName);
+  try {
     const downloading = workerPage.waitForEvent('download');
-    await downloadButton.click();
+    await reveal.getByRole('button', { name: 'Download ShareX config' }).click();
     const download = await downloading;
-    expect(download.suggestedFilename()).toMatch(/\.sxcu$/);
-    await expect(workerPage.getByText('LunaShare.sxcu downloaded')).toBeVisible();
+    expect(download.suggestedFilename()).toBe(`${tokenName}.sxcu`);
+    await expect(workerPage.getByText('ShareX config downloaded')).toBeVisible();
     const config = JSON.parse(readFileSync((await download.path())!, 'utf8')) as {
       RequestURL: string;
       Body: string;
@@ -101,15 +100,16 @@ test('the downloaded ShareX config, used as it is, uploads a file and hands back
     } finally {
       await sharex.dispose();
     }
-  });
+  } finally {
+    await workerPage.goto('/settings');
+    await revokeToken(workerPage, tokenName);
+  }
 });
 
-test('without a Token the config cannot be downloaded and the defaults wait', async ({ emptyPage }) => {
+test('without a Token the defaults wait', async ({ emptyPage }) => {
   await emptyPage.goto('/settings');
 
   await expect(emptyPage.getByText('No upload tokens yet.')).toBeVisible();
-  await expect(emptyPage.getByRole('button', { name: 'Download config' })).toBeDisabled();
-  await expect(emptyPage.getByText('Create an upload token below first.')).toBeVisible();
   await expect(emptyPage.getByText('Create an upload token above to set defaults.')).toBeVisible();
 });
 

@@ -2,9 +2,12 @@ import { getRequestHeaders } from '@tanstack/react-start/server';
 import { DiffEngine } from '@/libs/audit/diff-engine';
 import { MetadataCollector } from '@/libs/audit/metadata-collector';
 import { Summarizer } from '@/libs/audit/summarizer';
+import { createLogger } from '@/libs/logger';
 import type { Db, Tx } from './client';
 import { auditLog } from './schema/admin';
 import type { JsonValue } from './schema/json';
+
+const log = createLogger('audit');
 
 /**
  * Explicit audited writes (issue #13).
@@ -97,7 +100,7 @@ export const UNAUDITED_MODELS: Record<string, string> = {
  * raised as #27.
  */
 const REDACTED_FIELDS: Partial<Record<AuditedModel, string[]>> = {
-  Token: ['key'],
+  Token: ['keyHash'],
   // A Source session's cookies: setting or clearing one is recorded, its value never is.
   SourceSession: ['encryptedValue'],
   // A Vault entry: which one changed and when is recorded, its value never is.
@@ -183,7 +186,7 @@ export async function writeAuditLog(
     // That covers the whole body, not just the insert -- a bug in diffing or
     // metadata collection would otherwise take the business write down with it.
     // Loud on the way out, because a silently missing audit row is its own bug.
-    console.error(`[audit] failed to record ${action} on ${model}`, error);
+    log.error('Recording a change failed', { action, model, error });
   }
 }
 
@@ -239,7 +242,7 @@ export async function writeAuditLogs(
       await savepoint.insert(auditLog).values(rows);
     });
   } catch (error) {
-    console.error(`[audit] failed to record ${action} of ${records.length} ${model} rows`, error);
+    log.error('Recording a bulk change failed', { action, model, rows: records.length, error });
   }
 }
 

@@ -134,9 +134,11 @@ Private and deleted files belong in a bucket of their own:
    stored before. It also runs every night, and picks up where it was interrupted.
 
 Without a private bucket, private files stay in the main one, and only the
-storage provider's per-object permissions (ACLs) keep them private. Some
-providers ignore those, Cloudflare R2 among them. Emptying the entry again makes
-the files in the private bucket unreachable.
+storage provider's per-object permissions (ACLs) keep them private. RustFS
+ignores those. Cloudflare R2 has none, so there private files are readable by
+their address, and files can be neither made private nor deleted until a private
+bucket is set. Emptying the entry again makes the files in the private bucket
+unreachable.
 
 `CDN_URL` is resolved on the server and handed to the browser as a snapshot
 injected into the document during SSR (see `src/libs/runtime-config.ts`).
@@ -197,6 +199,18 @@ the Vault.
 ```bash
 docker compose up -d
 ```
+
+`/api/health` answers 200 while the database responds and 503 when it does not.
+
+On SIGTERM the server stops accepting connections and finishes what is running:
+open requests get 20 seconds, and the whole shutdown, with Automations, Analyses
+and Tasks, takes at most 25. Give the container at least 30 seconds before it is
+killed (`stop_grace_period`; Docker's default is 10).
+
+In production the app logs one JSON object per line; the framework adds a few
+plain ones, such as the countdown while stopping. `requestId` ties the lines of one
+request together, background work it started included, and is sent to the client
+as `X-Request-Id`.
 
 After the image is pushed, the `deploy` job calls Coolify's deploy webhook. Its
 URL and an API token with the `deploy` permission live in the `DEPLOY_WEBHOOK_URL`

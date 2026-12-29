@@ -84,15 +84,20 @@ export const filePart = (entry: CorpusEntry, buffer: Buffer): { name: string; mi
   buffer,
 });
 
-/** Creates a Token under Settings → Upload tokens and returns the key shown once. Leaves the page on /settings. */
-export async function createToken(page: Page, name: string): Promise<string> {
+/** Creates a Token under Settings → Upload tokens and returns the open dialog that shows its key once. */
+export async function openNewToken(page: Page, name: string): Promise<Locator> {
   await page.goto('/settings');
   const create = page.getByRole('dialog', { name: 'New upload token' });
   await clickUntil(page.getByRole('button', { name: 'New token' }), create);
   await create.getByLabel('Name').fill(name);
   await create.getByRole('button', { name: 'Create token' }).click();
 
-  const reveal = page.getByRole('dialog', { name: 'Copy your token now' });
+  return page.getByRole('dialog', { name: 'Copy your token now' });
+}
+
+/** Creates a Token under Settings → Upload tokens and returns the key shown once. Leaves the page on /settings. */
+export async function createToken(page: Page, name: string): Promise<string> {
+  const reveal = await openNewToken(page, name);
   // The raw key is the text right before the Copy button.
   const key = (await reveal.getByRole('button', { name: 'Copy' }).locator('xpath=preceding-sibling::span').textContent())?.trim();
   expect(key).toBeTruthy();

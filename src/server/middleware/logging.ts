@@ -1,5 +1,8 @@
 import { createMiddleware } from '@tanstack/react-start';
 import { env } from '@/libs/env';
+import { createLogger } from '@/libs/logger';
+
+const log = createLogger('http');
 
 export const loggingFnMiddleware = createMiddleware({ type: 'function' }).server(async ({ next }) => {
   const start = performance.now();
@@ -7,12 +10,12 @@ export const loggingFnMiddleware = createMiddleware({ type: 'function' }).server
     const result = await next();
     const ms = Math.round(performance.now() - start);
     if (env.NODE_ENV !== 'production') {
-      console.log(`[fn] ${ms}ms`);
+      log.info('Server function done', { ms });
     }
     return result;
   } catch (err) {
     const ms = Math.round(performance.now() - start);
-    console.error(`[fn] ${ms}ms FAILED`, err);
+    log.error('Server function failed', { ms, error: err });
     throw err;
   }
 });
@@ -24,12 +27,12 @@ export const loggingRequestMiddleware = createMiddleware({ type: 'request' }).se
     const result = await next();
     const ms = Math.round(performance.now() - start);
     if (env.NODE_ENV !== 'production') {
-      console.log(`[req] ${request.method} ${pathname} ${ms}ms`);
+      log.info('Request done', { method: request.method, path: pathname, ms });
     }
     return result;
   } catch (err) {
     const ms = Math.round(performance.now() - start);
-    console.error(`[req] ${request.method} ${pathname} ${ms}ms FAILED`, err);
+    log.error('Request failed', { method: request.method, path: pathname, ms, error: err });
     throw err;
   }
 });

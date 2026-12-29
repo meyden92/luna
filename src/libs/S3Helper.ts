@@ -1,4 +1,4 @@
-import { GetObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { GetObjectCommand, PutObjectAclCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { UserFacingError } from './user-facing-error';
 import { getConfig, vaultVersion } from './vault/vault';
@@ -52,7 +52,7 @@ export function bucketName(inPrivateBucket: boolean): string {
 
 /**
  * Where a new object goes and the ACL it gets. Without a private bucket, private
- * objects rely on the ACL alone, which some providers ignore.
+ * objects rely on the ACL alone, which some providers ignore or lack.
  */
 export function objectPlacement(isPrivate: boolean): { inPrivateBucket: boolean; Bucket: string; ACL: 'public-read' | 'private' } {
   const inPrivateBucket = isPrivate && getS3().privateBucket !== undefined;
@@ -68,6 +68,21 @@ export function fileS3Key(ownerId: string, url: string): string {
 /** An object kept outside the Files area, such as a Studio Output: always in the main bucket. */
 export function mainBucketObject(key: string): ObjectLocation {
   return { Bucket: bucketName(false), Key: key };
+}
+
+/** Changes who may read an object that stays in its bucket. Throws when the provider cannot keep it private. */
+export async function setObjectAcl(object: ObjectLocation, isPrivate: boolean, client = getS3().client): Promise<void> {
+  try {
+    await client.send(new PutObjectAclCommand({ ...object, ACL: isPrivate ? 'private' : 'public-read' }));
+  } catch (error) {
+    // Cloudflare R2 has no ACLs: every object is as public as its bucket.
+    if (!(error instanceof Error && error.name === 'NotImplemented')) throw error;
+    if (isPrivate) {
+      throw new UserFacingError(
+        'This storage cannot take single files offline. An admin has to set a private bucket under Settings → Vault.',
+      );
+    }
+  }
 }
 
 /** The original of a file. */

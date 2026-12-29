@@ -1,10 +1,13 @@
 import { GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
 import { setThumbnailKey } from '@/db/queries/files';
 import { getPlatformSettings } from '@/db/queries/platform-settings';
+import { createLogger } from '@/libs/logger';
 import { withFileLock } from './file-lock';
 import { renderThumbnail } from './render-thumbnail';
 import { bucketName, fileLocation, getS3 } from './S3Helper';
 import { renderStoragePath } from './storage-paths';
+
+const log = createLogger('thumbnails');
 
 type ThumbnailSource = { id: string; ownerId: string; url: string; private: boolean; inPrivateBucket: boolean };
 
@@ -48,7 +51,7 @@ export async function addThumbnail(file: ThumbnailSource & { contentType: string
   try {
     return await storeThumbnail(file, original);
   } catch (error) {
-    console.error(`[thumbnails] File ${file.id} stays without a Thumbnail:`, error);
+    log.error('A file stays without a Thumbnail', { fileId: file.id, error });
     return null;
   }
 }

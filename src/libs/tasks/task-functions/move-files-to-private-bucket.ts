@@ -1,8 +1,11 @@
 import { listFilesToMakePrivate, listPublicBucketRenditions } from '@/db/queries/tasks';
 import { throwIfAborted } from '@/libs/abort';
 import { deleteRenditions, setFileAccess } from '@/libs/file-storage';
+import { createLogger } from '@/libs/logger';
 import { getS3 } from '@/libs/S3Helper';
 import type { TaskFunction } from '@/types/tasks';
+
+const log = createLogger('tasks');
 
 const CONCURRENCY = 10;
 
@@ -30,7 +33,7 @@ export const moveFilesToPrivateBucketExecutor: TaskFunction = async (...args) =>
             return;
           }
           results.failed++;
-          console.error(`[Task:moveFilesToPrivateBucket] Moving file ${id} failed:`, error);
+          log.error('Moving a file to the private bucket failed', { fileId: id, error });
         }
       }),
     );

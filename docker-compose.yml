@@ -19,6 +19,8 @@ services:
       # Encrypts the Vault; everything else is set under Settings -> Vault (see README).
       - FORM_FIELD_ENCRYPTION_KEY=${FORM_FIELD_ENCRYPTION_KEY}
     restart: unless-stopped
+    # The app takes up to 25 seconds to finish open requests and background work.
+    stop_grace_period: 30s
     networks:
       - lunashare-network
     healthcheck:

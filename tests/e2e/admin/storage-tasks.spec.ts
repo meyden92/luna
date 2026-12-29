@@ -7,7 +7,8 @@ import { clickUntil } from '../utils/hydration';
 import { uniquePrefix, uploadOwnFiles } from '../utils/own-files';
 
 // Each test takes its own file out of the private bucket, or its Thumbnail away; for every other file the tasks find
-// nothing to do.
+// nothing to do. One at a time, because a running task cannot be started again.
+test.describe.configure({ mode: 'serial' });
 
 async function runTask(adminPage: Page, name: string): Promise<void> {
   await adminPage.goto('/admin/tasks');

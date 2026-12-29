@@ -155,16 +155,19 @@ test.describe('a public file', () => {
   test('a 3D model cannot make the page request another host', async ({ page, gallery, db }) => {
     const cube = await servedFile(gallery, db, 'cube.glb', { private: false });
     const requested = recordRequests(page);
-    await page.route(/cube.*\.glb/, (route) =>
-      route.fulfill({
+    let served = 0;
+    await page.route(/cube.*\.glb/, async (route) => {
+      await route.fulfill({
         contentType: 'model/gltf-binary',
         headers: { 'access-control-allow-origin': '*' },
         body: cubeWithTextureAt('https://elsewhere.test/texture.png', cube.bytes),
-      }),
-    );
+      });
+      served++;
+    });
     await page.goto(`/view/${cube.id}`);
 
     await expectModelLoaded(page);
+    expect(served, 'the 3D model with the texture was served').toBeGreaterThan(0);
     expect(requested.filter((url) => url.host === 'elsewhere.test')).toEqual([]);
   });
 

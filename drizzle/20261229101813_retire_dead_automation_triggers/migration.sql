@@ -1,5 +1,4 @@
--- Automations on a trigger that never fired keep their steps, but start switched off on "upload":
--- left enabled, they would begin acting on files their owner never saw them touch.
+-- Switched off, because on "upload" these would otherwise start acting on files their owner never meant them to touch.
 UPDATE "flow"
 SET
   "trigger_type" = 'upload',

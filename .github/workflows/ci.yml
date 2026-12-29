@@ -15,36 +15,107 @@ jobs:
   quality:
     name: Lint, types & unit tests
     runs-on: ubuntu-latest
+    env:
+      # Throwaway values for the service containers below.
+      DATABASE_URL: postgresql://lunashare:lunashare@127.0.0.1:5432/lunashare
+      FORM_FIELD_ENCRYPTION_KEY: Y2ktb25seS1jaS1vbmx5LWNpLW9ubHktY2ktb25seSE=
+      BETTER_AUTH_SECRET: ci-only-ci-only-ci-only-ci-only-ci-only
+      BETTER_AUTH_URL: http://localhost:3000
+      AWS_ENDPOINT: http://127.0.0.1:9000
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: lunashare
+      AWS_SECRET_ACCESS_KEY: lunashare
+      AWS_BUCKET_NAME: lunashare
+      CDN_URL: http://127.0.0.1:9000/lunashare
+    services:
+      postgres:
+        # The Alpine image sorts text byte-wise, as the deployed one does; the
+        # collation tests assert that.
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: lunashare
+          POSTGRES_PASSWORD: lunashare
+          POSTGRES_DB: lunashare
+          TZ: UTC
+          PGTZ: UTC
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U lunashare -d lunashare"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+      rustfs:
+        image: rustfs/rustfs:1.0.0-rc.2
+        env:
+          RUSTFS_ACCESS_KEY: lunashare
+          RUSTFS_SECRET_KEY: lunashare
+        ports:
+          - 9000:9000
+        options: >-
+          --health-cmd "curl -fsS http://127.0.0.1:9000/health"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
     steps:
       - uses: actions/checkout@v5
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version-file: .bun-version
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      # No code-generation step: the Drizzle schema is ordinary TypeScript, so
-      # nothing here needs a DATABASE_URL to produce a client (issue #46).
       - name: Lint
         run: bun run lint
 
       - name: Typecheck
         run: bun run check-types
 
-      # DATABASE_URL is deliberately unset here. The database-backed suites
-      # (audit coverage, collation, and the denylist fail-open regression) assert
-      # against a *seeded* database, not merely a schema, and CI has no seeded
-      # database to point them at. They detect the missing URL and skip
-      # themselves rather than failing, so this job still catches everything
-      # that does not need a database. Run them locally against the dev
-      # Postgres — see docs/db-verification.md.
-      #
-      # bunfig.toml scopes `bun test` to src/; the Playwright suite runs
-      # separately via `bun run test:e2e`.
+      # Some database suites read rows an instance in use has: Users, foldered
+      # files and the admin's Assistant settings, which `db:seed` leaves unset.
+      - name: Migrate and seed the database
+        run: |
+          bun run db:migrate
+          aws s3api create-bucket --bucket "$AWS_BUCKET_NAME" --endpoint-url "$AWS_ENDPOINT"
+          bun run db:seed
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 \
+            -c "INSERT INTO assistant_settings (id, model) VALUES ('default', 'claude-haiku-5-5')"
+
+      # bunfig.toml scopes `bun test` to src/; the Playwright suite runs in the
+      # e2e job.
       - name: Unit tests
         run: bun test
+
+  e2e:
+    name: E2E suite
+    # The tag builds and deploys at once, so the release pull request is the last
+    # stop before that.
+    if: startsWith(github.head_ref, 'release/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Install Chromium
+        run: bun run test:e2e:install
+
+      - name: E2E tests
+        run: bun run test:e2e -- --reporter=line,html
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: playwright-report/
 
   build:
     name: Build & push image

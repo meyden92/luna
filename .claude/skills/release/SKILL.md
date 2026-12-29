@@ -131,7 +131,7 @@ From a fresh branch off `origin/main`:
 git switch -c release/vX.Y.Z origin/main
 ```
 
-Set `"version"` in `package.json` to `X.Y.Z`, keep the approved `CHANGELOG.md`, commit as `chore(release): vX.Y.Z`, push and open the PR with `gh pr create --title "chore(release): vX.Y.Z" --body-file <file>`, the body being the entry. Ask the user to merge it, or merge it yourself only if they say so.
+Set `"version"` in `package.json` to `X.Y.Z`, keep the approved `CHANGELOG.md`, commit as `chore(release): vX.Y.Z`, push and open the PR with `gh pr create --title "chore(release): vX.Y.Z" --body-file <file>`, the body being the entry. A PR from a `release/` branch also runs the e2e suite in CI; the tag does not, so the `E2E suite` check has to be green before the merge. Ask the user to merge it, or merge it yourself only if they say so.
 
 **Done when** the PR is merged into `main`.
 

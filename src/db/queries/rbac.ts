@@ -43,6 +43,11 @@ export async function getAccountStatus(userId: string, handle: AuditHandle = db)
   return row;
 }
 
+/** SQL condition: the joined `user` row is neither deleted nor currently banned. */
+export function isActiveUser() {
+  return and(eq(user.isDeleted, false), or(isNull(user.banned), eq(user.banned, false), lte(user.banExpires, new Date())));
+}
+
 /**
  * Whether the user may act as an administrator — super-admin flag, or
  * membership of the admin group.
@@ -81,13 +86,7 @@ export async function assertActiveAdminRemains(handle: AuditHandle): Promise<voi
     .from(user)
     .leftJoin(userGroupAssignment, eq(userGroupAssignment.userId, user.id))
     .leftJoin(rbacGroup, and(eq(rbacGroup.id, userGroupAssignment.groupId), eq(rbacGroup.key, ADMIN_GROUP_KEY)))
-    .where(
-      and(
-        or(eq(user.isSuperAdmin, true), isNotNull(rbacGroup.id)),
-        eq(user.isDeleted, false),
-        or(isNull(user.banned), eq(user.banned, false), lte(user.banExpires, new Date())),
-      ),
-    )
+    .where(and(or(eq(user.isSuperAdmin, true), isNotNull(rbacGroup.id)), isActiveUser()))
     .limit(1);
   if (!remaining) throw new UserFacingError('This is the last active admin. Make someone else an admin first.');
 }

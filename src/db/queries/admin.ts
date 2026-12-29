@@ -145,7 +145,6 @@ export function listRelatedAuditLogs(
     .limit(limit);
 }
 
-/** Deletes audit rows written before `cutoff` and returns how many. */
 export async function deleteAuditLogsBefore(cutoff: Date, handle: AuditHandle = db): Promise<number> {
   const deleted = await handle.delete(auditLog).where(lt(auditLog.timestamp, cutoff));
   return deleted.rowCount ?? 0;

@@ -44,7 +44,7 @@ function withOneAdmin(body: (tx: Tx) => Promise<void>) {
       { id: groupAdmin, email: `${groupAdmin}@example.invalid`, name: 'group admin', storageQuotaMiB: 1 },
       { id: superAdmin, email: `${superAdmin}@example.invalid`, name: 'super admin', storageQuotaMiB: 1, isSuperAdmin: true },
     ]);
-    const group = await rbac.ensureSystemGroup({ key: 'admin', name: 'Admin', description: 'Admin' }, null, tx);
+    const group = await rbac.ensureSystemGroup({ key: rbac.ADMIN_GROUP_KEY, name: 'Admin', description: 'Admin' }, null, tx);
     await rbac.ensureGroupAssignment({ userId: groupAdmin, groupId: group.id }, null, tx);
     await tx.update(user).set({ banned: true, banExpires: null }).where(ne(user.id, groupAdmin));
     await body(tx);

@@ -129,6 +129,9 @@ export const deleteAdminUser = createServerFn({ method: 'POST' })
     const adminId = adminIdFromCtx(context);
     if (adminId === data.id) throw new Error('You cannot delete your own account');
 
+    // Refuses the last active admin before any file is gone, and keeps the user from uploading meanwhile.
+    await suspendUserAccount({ id: data.id, banReason: DELETED_BAN_REASON }, adminId);
+
     const files = await listActiveUserFileKeys(data.id);
 
     if (files.length > 0) {

@@ -15,7 +15,7 @@ export function beginShutdown(): void {
   state.controller.abort();
 }
 
-/** Registers work that no open request waits for, so a shutdown lets it finish. Returns the same promise. */
+/** Registers work that a shutdown lets finish even when no connection waits for it. Returns the same promise. */
 export function trackWork<T>(work: Promise<T>): Promise<T> {
   const forget = () => state.work.delete(work);
   state.work.add(work);

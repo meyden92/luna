@@ -4,6 +4,7 @@ import { checkScopedRateLimit, retryAfterSeconds } from '@/libs/api/rate-limit';
 import { validateTokenKey } from '@/libs/auth/token-auth';
 import { UnauthorizedError } from '@/libs/rbac/guards';
 import { storeSharexUpload } from '@/libs/sharex-upload';
+import { trackWork } from '@/libs/shutdown';
 
 const MULTIPART_OVERHEAD_BYTES = 1024 * 1024;
 let inFlightSharexUploads = 0;
@@ -102,5 +103,5 @@ async function handleWithUploadSlot(request: Request, maxUploadBytes: number): P
 }
 
 export const Route = createFileRoute('/api/upload/sharex')({
-  server: { handlers: { POST: ({ request }) => handle(request) } },
+  server: { handlers: { POST: ({ request }) => trackWork(handle(request)) } },
 });

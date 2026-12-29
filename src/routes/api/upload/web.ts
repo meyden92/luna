@@ -222,5 +222,5 @@ async function handle(request: Request): Promise<Response> {
 }
 
 export const Route = createFileRoute('/api/upload/web')({
-  server: { handlers: { POST: ({ request }) => handle(request) } },
+  server: { handlers: { POST: ({ request }) => trackWork(handle(request)) } },
 });

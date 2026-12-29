@@ -18,9 +18,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # Installs the version package.json names in `packageManager`. Keep the
+      # Dockerfiles' oven/bun tags on the same version.
       - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: latest
 
       - name: Install dependencies
         run: bun install --frozen-lockfile

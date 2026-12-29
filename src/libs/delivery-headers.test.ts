@@ -20,15 +20,16 @@ describe('deliverySecurityHeaders', () => {
     });
   });
 
-  test.each(['image/png', 'video/mp4', 'audio/mpeg', 'text/plain;charset=utf-8'])('%p is shown in place, sandboxed', (contentType) => {
-    expect(deliverySecurityHeaders(contentType)).toMatchObject({
+  test.each(['image/png', 'video/mp4', 'audio/mpeg', 'text/plain', 'application/pdf'])('%p is shown in place', (contentType) => {
+    expect(deliverySecurityHeaders(contentType)).toEqual({ 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': 'inline' });
+  });
+
+  test('a type with anything after the media type stays sandboxed', () => {
+    expect(deliverySecurityHeaders('text/plain;charset=utf-8')).toEqual({
+      'X-Content-Type-Options': 'nosniff',
       'Content-Disposition': 'inline',
       'Content-Security-Policy': 'sandbox',
     });
-  });
-
-  test('a PDF is shown in place without the sandbox, a type only starting like one is not', () => {
-    expect(deliverySecurityHeaders('application/pdf')).toEqual({ 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': 'inline' });
     expect(deliverySecurityHeaders('application/pdf;,text/html')).toHaveProperty('Content-Security-Policy', 'sandbox');
   });
 });

@@ -21,6 +21,12 @@ describe('peekMultipartToken', () => {
     expect(Buffer.from(await (form.get('file') as File).arrayBuffer()).equals(Buffer.from(await file.arrayBuffer()))).toBe(true);
   });
 
+  test('finds the token behind the text of a large text upload', async () => {
+    const text = 'x'.repeat(500_000);
+    const request = multipart(['filename', 'log.txt'], ['text', text], ['token', 'abc-123'], ['file', new File([text], 'log.txt')]);
+    expect((await peekMultipartToken(request)).token).toBe('abc-123');
+  });
+
   test('stops reading an endless body that never names a token', async () => {
     let sent = 0;
     const endless = new ReadableStream<Uint8Array>({
@@ -36,7 +42,7 @@ describe('peekMultipartToken', () => {
     });
 
     expect((await peekMultipartToken(request)).token).toBeNull();
-    expect(sent).toBeLessThan(1024 * 1024);
+    expect(sent).toBeLessThan(2 * 1024 * 1024);
   });
 
   test('a field that only contains or resembles a token is not one', async () => {

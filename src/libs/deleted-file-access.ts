@@ -20,12 +20,16 @@ async function setObjectsPrivacy(files: StoredFile[], isPrivate: (file: StoredFi
   if (failures.length > 0) throw failures[0];
 }
 
+function logRollbackFailure(error: unknown): void {
+  console.error('Could not put the privacy of storage objects back:', error);
+}
+
 /** Takes the direct storage links of files offline. Call before marking them deleted: when it throws, none may be. */
 export async function withdrawObjects(files: StoredFile[], setPrivacy: SetPrivacy = setObjectPrivacy): Promise<void> {
   try {
     await setObjectsPrivacy(files, () => true, setPrivacy);
   } catch (error) {
-    await setObjectsPrivacy(files, (file) => file.private, setPrivacy).catch(() => undefined);
+    await setObjectsPrivacy(files, (file) => file.private, setPrivacy).catch(logRollbackFailure);
     throw error;
   }
 }
@@ -35,7 +39,7 @@ export async function republishObjects(files: StoredFile[], setPrivacy: SetPriva
   try {
     await setObjectsPrivacy(files, (file) => file.private, setPrivacy);
   } catch (error) {
-    await setObjectsPrivacy(files, () => true, setPrivacy).catch(() => undefined);
+    await setObjectsPrivacy(files, () => true, setPrivacy).catch(logRollbackFailure);
     throw error;
   }
 }

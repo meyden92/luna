@@ -65,7 +65,7 @@ export const setFilePrivacy = createServerFn({ method: 'POST' })
   .handler(async ({ data, context }): Promise<{ id: string; isPrivate: boolean }> => {
     const userId = userIdFromCtx(context);
     const fileInfo = await getOwnedFile(data.fileId, userId);
-    if (!fileInfo) throw new Error('Not authorized to update this file');
+    if (!fileInfo || fileInfo.isDeleted) throw new Error('Not authorized to update this file');
 
     // Storage first, so a failure there cannot leave the database claiming a
     // privacy the object does not actually have.

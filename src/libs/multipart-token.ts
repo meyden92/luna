@@ -1,8 +1,8 @@
-/** ShareX sends its form arguments before the file, so the Token sits well within this. */
-const HEAD_BYTES = 64 * 1024;
+/** ShareX sends its form arguments before the file, but a text upload repeats its whole text in one that can precede the Token. */
+const HEAD_BYTES = 1024 * 1024;
 
 /**
- * Reads the `token` field from the first 64 KiB of a multipart request, so the request can be refused before its file
+ * Reads the `token` field from the first MiB of a multipart request, so the request can be refused before its file
  * is read. `body` is the complete body, the part already read included; it replaces `request.body`, which is spent.
  */
 export async function peekMultipartToken(request: Request): Promise<{ token: string | null; body: ReadableStream<Uint8Array> | null }> {

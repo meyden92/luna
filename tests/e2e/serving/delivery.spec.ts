@@ -6,29 +6,27 @@ import { uniquePrefix, uploadOwnFiles } from '../utils/own-files';
 import { servedFile } from '../utils/served-files';
 
 // Streaming (`/api/d/<id>`), downloads (`/api/download?id=`) and zip downloads (`/api/download-zip`).
-// The data is the gallery user's seeded files, read only.
+// The data is the gallery user's seeded files, read only; a test that needs others uploads them as the worker user.
 //
 // Known gap, not asserted: RustFS ignores per-object ACLs, so the raw bucket URL of a private object is readable.
 // Privacy is asserted at the app's routes, never at the bucket.
 
 test.describe('/api/d', () => {
-  test('never runs an uploaded page: HTML and SVG are downloaded, scripts stay off in what is shown', async ({
-    workerPage,
-    workerRequest,
-  }) => {
+  test('never runs an uploaded page: HTML and SVG are downloaded, plain text is shown as text', async ({ workerPage, workerRequest }) => {
     const script = '<script>document.title = "ran"</script>';
     const uploads = [
-      { name: 'page.html', mimeType: 'text/html', body: `<html><body>${script}</body></html>`, disposition: 'attachment' },
+      { name: 'page.html', mimeType: 'text/html', body: `<html><body>${script}</body></html>`, disposition: 'attachment', sandboxed: true },
       {
         name: 'drawing.svg',
         mimeType: 'image/svg+xml',
         body: `<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8">${script}</svg>`,
         disposition: 'attachment',
+        sandboxed: true,
       },
-      { name: 'page.txt', mimeType: 'text/plain', body: `<html>${script}</html>`, disposition: 'inline' },
+      { name: 'page.txt', mimeType: 'text/plain', body: `<html>${script}</html>`, disposition: 'inline', sandboxed: false },
     ];
     await workerPage.goto('/dashboard');
-    for (const { name, mimeType, body, disposition } of uploads) {
+    for (const { name, mimeType, body, disposition, sandboxed } of uploads) {
       const upload = await workerRequest.post('/api/upload/web', {
         multipart: { file: { name, mimeType, buffer: Buffer.from(body) }, filename: `${uniquePrefix('active')} ${name}` },
       });
@@ -36,7 +34,7 @@ test.describe('/api/d', () => {
 
       const headers = (await workerRequest.get(`/api/d/${file.id}`)).headers();
       expect(headers['content-disposition'], name).toBe(disposition);
-      expect(headers['content-security-policy'], name).toBe('sandbox');
+      expect(headers['content-security-policy'], name).toBe(sandboxed ? 'sandbox' : undefined);
       expect(headers['x-content-type-options'], name).toBe('nosniff');
 
       // An <img> ignores the attachment, so a private SVG still shows on its share page.

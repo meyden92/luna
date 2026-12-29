@@ -75,9 +75,10 @@ export const getShareXConfig = createServerFn({ method: 'POST' })
       RequestURL: new URL(SHAREX_UPLOAD_PATH, getPublicOrigin()).toString(),
       Body: 'MultipartFormData',
       Arguments: {
+        // First, because the upload route looks for it only in the first part of the request.
+        token: tokenRecord.key,
         filename: '$filename$',
         text: '$input$',
-        token: tokenRecord.key,
       },
       FileFormName: 'file',
       URL: '$json:data.link$',

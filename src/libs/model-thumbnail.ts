@@ -26,6 +26,8 @@ export async function takeModelThumbnail(viewer: ModelViewerElement): Promise<Bl
   const viewerClass = viewer.constructor as typeof ModelViewerElement;
   // A 3D model that loads slowly is already turning when it appears.
   viewer.autoRotate = false;
+  // Swings the camera on its own three seconds after loading, which a slow device can reach before the picture.
+  viewer.interactionPrompt = 'none';
   // Not `cameraControls`: switching that off during a drag leaves the 3D model stuck for every later one.
   viewer.inputSensitivity = 0;
   viewer.disableTap = true;
@@ -53,6 +55,7 @@ export async function takeModelThumbnail(viewer: ModelViewerElement): Promise<Bl
     // a second call for the same viewer would read the held values.
     viewer.inputSensitivity = 1;
     viewer.disableTap = false;
+    viewer.interactionPrompt = 'auto';
     viewer.autoRotate = true;
   }
 }

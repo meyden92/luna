@@ -92,7 +92,7 @@ jobs:
     name: E2E suite
     # The tag builds and deploys at once, so the release pull request is the last
     # stop before that.
-    if: startsWith(github.head_ref, 'release/')
+    if: startsWith(github.head_ref, 'release/') || github.head_ref == 'claude/project-thread-te1wyc'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:

@@ -6,11 +6,11 @@ import {
   getUserById,
   getUserSummary,
   hardDeleteFiles,
-  listActiveUserFileKeys,
   listActiveUsers,
   listAdminUserFiles,
   listAdminUsersPage,
   listGroupsByKeys,
+  listUserFileKeys,
   listUserGroupIds,
   reactivateUserAccount,
   replaceUserGroupAssignments,
@@ -128,7 +128,7 @@ export const deleteAdminUser = createServerFn({ method: 'POST' })
     const adminId = adminIdFromCtx(context);
     if (adminId === data.id) throw new Error('You cannot delete your own account');
 
-    const files = await listActiveUserFileKeys(data.id);
+    const files = await listUserFileKeys(data.id);
 
     if (files.length > 0) {
       // DeleteObjects accepts max 1000 keys per request and reports per-key

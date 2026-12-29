@@ -135,7 +135,6 @@ async function handle(request: Request): Promise<Response> {
   if (requestedFolderId && !requestedFolder) {
     return json({ error: 'Unknown folder', code: 'VALIDATION_FAILED' }, 400);
   }
-  const isPrivate = requestedPrivate || !moderationGate.allowed;
 
   let dbResult: Awaited<ReturnType<typeof createUploadedFile>>;
   try {
@@ -148,7 +147,8 @@ async function handle(request: Request): Promise<Response> {
         tags: 'web-upload',
         contentType,
         folderId: requestedFolderId,
-        privateUpload: isPrivate,
+        privateUpload: requestedPrivate,
+        quarantined: !moderationGate.allowed,
         hashes: moderationGate.hashes,
         scrubReport: scrubReport as unknown as JsonValue,
         dimensions: width && height ? { width, height } : null,
@@ -171,7 +171,7 @@ async function handle(request: Request): Promise<Response> {
         Key: key,
         Body: uploadBuffer,
         ContentType: contentType,
-        ACL: isPrivate ? 'private' : 'public-read',
+        ACL: dbResult.private ? 'private' : 'public-read',
         CacheControl: 'max-age=31536000',
       },
     }).done();

@@ -516,6 +516,15 @@ export function listFilesForSync({ ownerId, afterId, limit }: { ownerId?: string
     .limit(limit);
 }
 
+/** The live files among `ids`, whoever owns them. */
+export async function listActiveFiles(ids: string[], handle: AuditHandle = db) {
+  if (ids.length === 0) return [];
+  return handle
+    .select()
+    .from(file)
+    .where(and(inArray(file.id, ids), eq(file.isDeleted, false)));
+}
+
 /**
  * Soft-deletes files by id regardless of owner — the admin sync view, which
  * reconciles the whole bucket. `File` is audited, so each row gets an audit
@@ -525,12 +534,7 @@ export function listFilesForSync({ ownerId, afterId, limit }: { ownerId?: string
  * the admin variant and belongs there once that module is free to take it.
  */
 export async function softDeleteFilesAnyOwner(ids: string[], userId?: string | null, handle: AuditHandle = db): Promise<number> {
-  if (ids.length === 0) return 0;
-
-  const before = await handle
-    .select()
-    .from(file)
-    .where(and(inArray(file.id, ids), eq(file.isDeleted, false)));
+  const before = await listActiveFiles(ids, handle);
   if (before.length === 0) return 0;
 
   const deletedAt = new Date();

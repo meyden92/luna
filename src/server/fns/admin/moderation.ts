@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   createDenylistEntry,
   findOpenModerationCase,
+  getModerationCaseFile,
   importDenylistEntries as importDenylistEntryRows,
   listDenylistEntries as listDenylistEntryRows,
   listModerationQueue as listModerationQueueRows,
@@ -10,6 +11,7 @@ import {
   quarantineFile,
   resolveModerationCase as resolveModerationCaseRow,
 } from '@/db/queries/moderation';
+import { withdrawObjects } from '@/libs/deleted-file-access';
 import { type FileHashes, findDenylistMatchForHashes } from '@/libs/moderation/hash-gate';
 import { userIdFromCtx } from '@/server/middleware/context-helpers';
 import { appMiddleware } from '@/server/server-fn';
@@ -74,6 +76,10 @@ export const resolveModerationCase = createServerFn({ method: 'POST' })
   .handler(async ({ data, context }) => {
     const userId = userIdFromCtx(context);
     const status = data.action === 'confirm' ? 'confirmed' : data.action === 'release' ? 'released' : 'escalated';
+    if (status === 'confirmed') {
+      const file = await getModerationCaseFile(data.id);
+      if (file) await withdrawObjects([file]);
+    }
     await resolveModerationCaseRow({ id: data.id, status, resolution: data.resolution, reviewerId: userId }, userId);
     return { success: true };
   });

@@ -30,6 +30,8 @@ You upload a 3D model, LunaShare shows you a grey icon and wishes you luck. That
 
 🖼️ **No more photos before the film is developed.** A Thumbnail is now announced only once it really sits in storage. Before, a gallery loaded at just the wrong moment could show a broken picture until the next reload.
 
+🧮 **Two minus one is one again.** After you deleted a file, the counts on the Files screen could keep the old number, mostly on slow devices. Now they catch up every time.
+
 ### 🧪 Under the hood
 
 New e2e specs for uploads, the viewer, Thumbnails, link previews and the task, with a plain and a Draco-compressed cube as test subjects. No cubes were harmed.
@@ -44,7 +46,7 @@ The 3D viewer reads files directly from storage, so the main bucket (or the CDN 
 
 The v4.12.0 tag triggers the GHCR image build, publishes the versioned and latest tags and deploys to Coolify.
 
-Implemented in #377 (for #365, #366, #367, #368, #369, #370, #371, #372, #373).
+Implemented in #377 (for #365, #366, #367, #368, #369, #370, #371, #372, #373) and #378 (for #379).
 
 ## v4.11.0 (2026-12-29)
 

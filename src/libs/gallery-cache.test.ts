@@ -93,4 +93,20 @@ describe('deleteGalleryFiles', () => {
 
     expect(queryClient.getQueryData<{ pages: GalleryPage[] }>(key)?.pages[0]?.files).toEqual([]);
   });
+
+  test('a count refetched before the list is updated still arrives', async () => {
+    const queryClient = new QueryClient();
+    const key = queryKeys.gallery.count({});
+    queryClient.setQueryData(key, 2);
+    let answer = (_count: number) => {};
+    const refetched = queryClient
+      .fetchQuery({ queryKey: key, queryFn: () => new Promise<number>((resolve) => (answer = resolve)) })
+      .catch(() => {});
+
+    deleteGalleryFiles(queryClient, new Set(['a']));
+    answer(1);
+    await refetched;
+
+    expect(queryClient.getQueryData<number>(key)).toBe(1);
+  });
 });

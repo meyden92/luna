@@ -242,24 +242,27 @@ export async function setFileInPrivateBucket(id: string, inPrivateBucket: boolea
   await handle.update(file).set({ inPrivateBucket }).where(eq(file.id, id));
 }
 
+type ThumbnailTarget = { id: string; private: boolean; inPrivateBucket: boolean };
+
+/** The file, as long as it is neither deleted nor changed in privacy or bucket. */
+const unchangedFile = ({ id, private: isPrivate, inPrivateBucket }: ThumbnailTarget) =>
+  and(eq(file.id, id), eq(file.isDeleted, false), eq(file.private, isPrivate), eq(file.inPrivateBucket, inPrivateBucket));
+
+/** Whether a Thumbnail made for the file as given still belongs to it. */
+export async function acceptsThumbnail(target: ThumbnailTarget): Promise<boolean> {
+  const rows = await db.select({ id: file.id }).from(file).where(unchangedFile(target));
+  return rows.length > 0;
+}
+
 /**
- * Records a file's Thumbnail, or that it has none. False when the file was deleted, or its privacy
+ * Records a file's Thumbnail. False when the file was deleted, or its privacy
  * or bucket changed, while the Thumbnail was made. Unaudited, a derived artifact.
  */
 export async function setThumbnailKey(
-  {
-    id,
-    private: isPrivate,
-    inPrivateBucket,
-    thumbnailKey,
-  }: { id: string; private: boolean; inPrivateBucket: boolean; thumbnailKey: string | null },
+  { thumbnailKey, ...target }: ThumbnailTarget & { thumbnailKey: string },
   handle: AuditHandle = db,
 ): Promise<boolean> {
-  const updated = await handle
-    .update(file)
-    .set({ thumbnailKey })
-    .where(and(eq(file.id, id), eq(file.isDeleted, false), eq(file.private, isPrivate), eq(file.inPrivateBucket, inPrivateBucket)))
-    .returning({ id: file.id });
+  const updated = await handle.update(file).set({ thumbnailKey }).where(unchangedFile(target)).returning({ id: file.id });
   return updated.length > 0;
 }
 

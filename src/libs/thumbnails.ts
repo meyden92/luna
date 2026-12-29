@@ -1,5 +1,5 @@
-import { GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
-import { setThumbnailKey } from '@/db/queries/files';
+import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
+import { acceptsThumbnail, setThumbnailKey } from '@/db/queries/files';
 import { getPlatformSettings } from '@/db/queries/platform-settings';
 import { createLogger } from '@/libs/logger';
 import { withFileLock } from './file-lock';
@@ -27,22 +27,20 @@ export async function storeThumbnail(file: ThumbnailSource, original?: Uint8Arra
     Key: renderStoragePath<'renditionPath'>(renditionPath, { userId: file.ownerId, fileId: file.id, hash: 'thumbnail', ext: 'webp' }),
   };
   return withFileLock(file.id, async () => {
-    if (!(await setThumbnailKey({ ...file, thumbnailKey: object.Key }))) return null;
-    try {
-      await client.send(
-        new PutObjectCommand({
-          ...object,
-          Body: body,
-          ContentType: 'image/webp',
-          ACL: file.private ? 'private' : 'public-read',
-          CacheControl: 'max-age=31536000',
-        }),
-      );
-    } catch (error) {
-      await setThumbnailKey({ ...file, thumbnailKey: null });
-      throw error;
-    }
-    return object.Key;
+    if (!(await acceptsThumbnail(file))) return null;
+    await client.send(
+      new PutObjectCommand({
+        ...object,
+        Body: body,
+        ContentType: 'image/webp',
+        ACL: file.private ? 'private' : 'public-read',
+        CacheControl: 'max-age=31536000',
+      }),
+    );
+    // Last, because whoever reads the key loads the object at once.
+    if (await setThumbnailKey({ ...file, thumbnailKey: object.Key })) return object.Key;
+    await client.send(new DeleteObjectCommand(object));
+    return null;
   });
 }
 

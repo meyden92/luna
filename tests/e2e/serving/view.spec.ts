@@ -365,6 +365,10 @@ test.describe('the link preview of a 3D model', () => {
     expect(served.contentType).toBe('image/webp');
     expect(served.body.toString('latin1', 8, 12)).toBe('WEBP');
 
+    const viewUrl = new URL(`/view/${row!.id}`, page.url()).toString();
+    const oembed = () => page.request.get('/api/oembed', { params: { url: viewUrl } });
+    expect((await oembed()).status()).toBe(200);
+
     await openOwnFiles(workerPage, prefix, 1);
     await openCardMenu(workerPage, title);
     await workerPage.getByRole('menuitem', { name: 'Make private' }).click();
@@ -379,6 +383,7 @@ test.describe('the link preview of a 3D model', () => {
       await expect(viewer.locator('meta[property^="og:"], meta[name^="twitter:"]')).toHaveCount(0);
     }
     expect((await fetchPublicObject(page, ogImage)).status).not.toBe(200);
+    expect((await oembed()).status()).toBe(404);
   });
 
   test('has no picture while the 3D model has no Thumbnail', async ({ workerRequest, page, corpus }) => {

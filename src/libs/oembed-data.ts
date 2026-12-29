@@ -23,7 +23,7 @@ export async function findPublicEmbedFile(id: string): Promise<PublicEmbedFile |
     contentType: file.contentType,
     size: file.size ?? null,
     cdnUrl: getCDNImage(`/${file.ownerId}/${file.url}`),
-    thumbnailUrl: linkThumbnailUrl({ ...file, private: false }),
+    thumbnailUrl: linkThumbnailUrl(file),
     viewUrl: buildViewUrl(origin, file),
     embedUrl: `${origin}/embed/${file.id}`,
     ownerName: file.ownerName,

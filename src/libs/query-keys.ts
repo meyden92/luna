@@ -3,13 +3,15 @@
  * Use these to ensure consistent cache key usage across the application
  */
 
+import type { FileKind } from '@/libs/file-kinds';
+
 export type GallerySortField = 'createdAt' | 'updatedAt' | 'name' | 'size';
 
 export interface GalleryFilters {
   search?: string;
   startDate?: string;
   endDate?: string;
-  fileType?: 'image' | 'video' | 'audio' | 'model3d' | 'file';
+  fileType?: FileKind;
   fileTypeOperator?: 'is' | 'is not';
   folderId?: string | null;
   privacy?: 'public' | 'private';

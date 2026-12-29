@@ -7,6 +7,30 @@ const TYPESCRIPT_EXTENSIONS = ['.ts', '.mts', '.cts'];
 /** What clients declare for a GLB: most know no type for it. */
 const DECLARED_FOR_GLB = ['', 'application/octet-stream', GLB_CONTENT_TYPE];
 
+/** Whether a file declared as this bare, lower-case media type can be uploaded in the web app. */
+export function isAllowedUploadContentType(contentType: string): boolean {
+  return (
+    contentType.startsWith('image/') ||
+    contentType.startsWith('video/') ||
+    contentType.startsWith('audio/') ||
+    contentType.startsWith('text/') ||
+    contentType.startsWith('application/vnd.') ||
+    [
+      'application/gzip',
+      'application/json',
+      'application/octet-stream',
+      'application/pdf',
+      'application/x-7z-compressed',
+      'application/x-rar-compressed',
+      'application/x-tar',
+      'application/x-zip-compressed',
+      'application/xml',
+      'application/zip',
+      GLB_CONTENT_TYPE,
+    ].includes(contentType)
+  );
+}
+
 /** True when every one of the first few 188-byte packets starts with the sync byte (and at least one full packet exists). */
 function isMpegTransportStream(bytes: Uint8Array): boolean {
   if (bytes.byteLength < TS_PACKET_BYTES) return false;

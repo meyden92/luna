@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { FileKind } from '@/libs/file-kinds';
 import type { GalleryFilters, GallerySortField } from '@/libs/query-keys';
 
 /**
@@ -9,7 +10,7 @@ import type { GalleryFilters, GallerySortField } from '@/libs/query-keys';
 export type FilesScope = '*' | null | (string & {});
 
 /** The toolbar's type filter. "Documents" means none of the other kinds. */
-export type FilesType = 'all' | 'image' | 'video' | 'audio' | 'model3d' | 'file';
+export type FilesType = 'all' | FileKind;
 
 /** The toolbar's Analysis filter: every file, or only the images the Assistant has not analysed. */
 export type FilesAnalysis = 'all' | 'missing';

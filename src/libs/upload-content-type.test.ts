@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { resolveUploadContentType } from './upload-content-type';
+import { isAllowedUploadContentType, resolveUploadContentType } from './upload-content-type';
 
 /** Builds `packets` 188-byte MPEG-TS packets, each starting with the 0x47 sync byte. */
 function transportStream(packets: number): Uint8Array {
@@ -11,6 +11,17 @@ function transportStream(packets: number): Uint8Array {
 const typescriptSource = new TextEncoder().encode(`${'export const answer: number = 42;\n'.repeat(20)}`);
 
 const glb = Uint8Array.from([0x67, 0x6c, 0x54, 0x46, 2, 0, 0, 0, 12, 0, 0, 0]);
+
+test.each([
+  ['image/avif', true],
+  ['application/vnd.oasis.opendocument.text', true],
+  ['application/octet-stream', true],
+  ['model/gltf-binary', true],
+  ['model/gltf+json', false],
+  ['application/x-msdownload', false],
+])('a file declared as %s can be uploaded: %p', (contentType, allowed) => {
+  expect(isAllowedUploadContentType(contentType)).toBe(allowed);
+});
 
 describe('resolveUploadContentType', () => {
   test('keeps video/mp2t for a real MPEG transport stream', () => {

@@ -10,14 +10,13 @@ import { checkScopedRateLimit, retryAfterSeconds } from '@/libs/api/rate-limit';
 import { queueUploadAnalysis, uploadAssistantAllowed } from '@/libs/assistant/analysis';
 import { dispatchFlowTrigger } from '@/libs/flows/run-flow';
 import { inspectMetadata } from '@/libs/metadata-scrubber';
-import { GLB_CONTENT_TYPE } from '@/libs/model-3d';
 import { checkModerationGate, createModerationCase } from '@/libs/moderation/hash-gate';
 import { requireAuthenticatedUser } from '@/libs/rbac/guards';
 import { getS3, type ObjectLocation, objectPlacement } from '@/libs/S3Helper';
 import { trackWork } from '@/libs/shutdown';
 import { StorageQuotaExceededError, storageQuotaExceededPayload } from '@/libs/storage-quota';
 import { addThumbnail } from '@/libs/thumbnails';
-import { resolveUploadContentType } from '@/libs/upload-content-type';
+import { isAllowedUploadContentType, resolveUploadContentType } from '@/libs/upload-content-type';
 import { sanitizeUploadFilename } from '@/libs/upload-filename';
 
 const MULTIPART_OVERHEAD_BYTES = 1024 * 1024;
@@ -27,29 +26,6 @@ function json(data: unknown, status = 200): Response {
     status,
     headers: { 'Content-Type': 'application/json' },
   });
-}
-
-function isAllowedUploadContentType(contentType: string): boolean {
-  return (
-    contentType.startsWith('image/') ||
-    contentType.startsWith('video/') ||
-    contentType.startsWith('audio/') ||
-    contentType.startsWith('text/') ||
-    contentType.startsWith('application/vnd.') ||
-    [
-      'application/gzip',
-      'application/json',
-      'application/octet-stream',
-      'application/pdf',
-      'application/x-7z-compressed',
-      'application/x-rar-compressed',
-      'application/x-tar',
-      'application/x-zip-compressed',
-      'application/xml',
-      'application/zip',
-      GLB_CONTENT_TYPE,
-    ].includes(contentType)
-  );
 }
 
 /** The bare media type: a part may be declared as `application/json;charset=utf-8`, which the allowlist would not match. */

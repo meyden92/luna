@@ -13,6 +13,7 @@ import {
 import { getOwnedFolder } from '@/db/queries/folders';
 import { getPlatformSettings } from '@/db/queries/platform-settings';
 import { queueExplicitAnalyses } from '@/libs/assistant/analysis';
+import { FILE_KINDS } from '@/libs/file-kinds';
 import { isModel3d } from '@/libs/model-3d';
 import { getCdnUrl } from '@/libs/runtime-config';
 import {
@@ -170,7 +171,7 @@ const galleryQuerySchema = z.object({
   search: z.string().optional(),
   startDate: z.string().optional(),
   endDate: z.string().optional(),
-  fileType: z.enum(['image', 'video', 'audio', 'model3d', 'file']).optional(),
+  fileType: z.enum(FILE_KINDS).optional(),
   fileTypeOperator: z.enum(['is', 'is not']).optional(),
   folderId: z.string().nullish(),
   privacy: z.enum(['public', 'private']).optional(),

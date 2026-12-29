@@ -1,4 +1,4 @@
-import { GLB_CONTENT_TYPE } from '@/libs/model-3d';
+import { isAllowedUploadContentType } from '@/libs/upload-content-type';
 import { formatSize } from '@/libs/utils';
 import type { GalleryFile } from '@/types/project';
 
@@ -16,7 +16,7 @@ export const MAX_WEB_UPLOAD_BYTES = 90 * 1024 * 1024;
 
 /*
  * The `accept` list for a file input, covering what `isAllowedUploadContentType`
- * below takes so nothing that would upload fine is greyed out in the browse
+ * takes so nothing that would upload fine is greyed out in the browse
  * dialog. `accept` only understands the three `image|video|audio/*` wildcards, so
  * the `application/vnd.*` family it also allows is listed by extension instead, as
  * is `.glb`, whose type few systems know; `application/octet-stream` is the type a
@@ -28,29 +28,6 @@ export const UPLOAD_ACCEPT =
 function normalizeUploadContentType(contentType: string | null | undefined): string {
   const normalized = contentType?.trim().toLowerCase();
   return normalized || 'application/octet-stream';
-}
-
-function isAllowedUploadContentType(contentType: string): boolean {
-  return (
-    contentType.startsWith('image/') ||
-    contentType.startsWith('video/') ||
-    contentType.startsWith('audio/') ||
-    contentType.startsWith('text/') ||
-    contentType.startsWith('application/vnd.') ||
-    [
-      'application/gzip',
-      'application/json',
-      'application/octet-stream',
-      'application/pdf',
-      'application/x-7z-compressed',
-      'application/x-rar-compressed',
-      'application/x-tar',
-      'application/x-zip-compressed',
-      'application/xml',
-      'application/zip',
-      GLB_CONTENT_TYPE,
-    ].includes(contentType)
-  );
 }
 
 /**

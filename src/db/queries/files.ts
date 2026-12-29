@@ -1,5 +1,6 @@
 import type { SQL } from 'drizzle-orm';
 import { and, asc, count, desc, eq, exists, gte, ilike, inArray, isNull, lte, not, notExists, or, sql, sum } from 'drizzle-orm';
+import { type FileKind, isMediaKind, type StorageKind } from '@/libs/file-kinds';
 import { mergeTags } from '@/libs/file-tags';
 import { type AuditHandle, updatedPairs, writeAuditLog, writeAuditLogs } from '../audit';
 import { db, type Tx } from '../client';
@@ -54,7 +55,7 @@ export type GalleryFilters = {
   search?: string;
   startDate?: string;
   endDate?: string;
-  fileType?: 'image' | 'video' | 'audio' | 'model3d' | 'file';
+  fileType?: FileKind;
   fileTypeOperator?: 'is' | 'is not';
   folderId?: string | null;
   privacy?: 'public' | 'private';
@@ -298,7 +299,7 @@ export function findBySha256(sha256: string, handle: AuditHandle = db) {
  * summing the rows the gallery happens to have loaded — which could only ever
  * report a floor.
  */
-export async function storageByKind(ownerId: string, handle: AuditHandle = db) {
+export async function storageByKind(ownerId: string, handle: AuditHandle = db): Promise<Record<StorageKind, number>> {
   const kind = sql<string>`case when ${file.contentType} ilike 'model/gltf%' then 'model3d' else split_part(${file.contentType}, '/', 1) end`;
   const rows = await handle
     .select({ kind, bytes: sum(file.size) })
@@ -306,10 +307,9 @@ export async function storageByKind(ownerId: string, handle: AuditHandle = db) {
     .where(and(eq(file.ownerId, ownerId), eq(file.isDeleted, false)))
     .groupBy(kind);
 
-  const totals = { image: 0, video: 0, audio: 0, model3d: 0, other: 0 };
+  const totals: Record<StorageKind, number> = { image: 0, video: 0, audio: 0, model3d: 0, other: 0 };
   for (const row of rows) {
-    const bucket = row.kind === 'image' || row.kind === 'video' || row.kind === 'audio' || row.kind === 'model3d' ? row.kind : 'other';
-    totals[bucket] += Number(row.bytes ?? 0);
+    totals[isMediaKind(row.kind) ? row.kind : 'other'] += Number(row.bytes ?? 0);
   }
   return totals;
 }

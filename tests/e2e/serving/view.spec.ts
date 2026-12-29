@@ -3,7 +3,7 @@ import { expect, type Page } from '@playwright/test';
 import { test } from '../fixtures/test';
 import { fixtureUser } from '../fixtures/users';
 import { clickUntil, untilHydrated } from '../utils/hydration';
-import { servedFile } from '../utils/served-files';
+import { fetchPublicObject, servedFile } from '../utils/served-files';
 import { submitLoginForm } from '../utils/sign-in';
 
 // The public file page, `/view/<id>`, as a visitor and as signed-in users. The data is the gallery user's seeded
@@ -14,17 +14,6 @@ import { submitLoginForm } from '../utils/sign-in';
 
 const metaContent = (page: Page, attribute: 'property' | 'name', key: string) =>
   page.locator(`meta[${attribute}="${key}"]`).getAttribute('content');
-
-/**
- * Fetches a public bucket URL the page advertises. The CDN host (`rustfs`) only resolves in the
- * browser, so the request goes to the same port on localhost; the bucket answers anonymous reads.
- */
-async function fetchPublicObject(page: Page, url: string) {
-  const reachable = new URL(url);
-  reachable.hostname = '127.0.0.1';
-  const response = await page.request.get(reachable.toString());
-  return { status: response.status(), contentType: response.headers()['content-type'], body: await response.body() };
-}
 
 test.describe('a public file', () => {
   test('an image renders with its details and advertises itself to link previews', async ({ page, gallery, db }) => {

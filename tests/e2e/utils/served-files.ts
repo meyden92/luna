@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import type { Page } from '@playwright/test';
 import type { CorpusEntry } from '../fixtures/corpus';
 import type { TestDb } from '../fixtures/db';
 import type { GalleryDataset } from '../fixtures/gallery';
@@ -23,4 +24,15 @@ export async function servedFile(gallery: GalleryDataset, db: TestDb, name: stri
   const id = (await galleryFileIds(db)).get(match.title);
   if (!id) throw new Error(`${match.title} is not in the database`);
   return { id, title: match.title, entry: match.source, bytes: readFileSync(match.source.path) };
+}
+
+/**
+ * Fetches a public bucket URL the page advertises. The CDN host (`rustfs`) only resolves in the
+ * browser, so the request goes to the same port on localhost; the bucket answers anonymous reads.
+ */
+export async function fetchPublicObject(page: Page, url: string) {
+  const reachable = new URL(url);
+  reachable.hostname = '127.0.0.1';
+  const response = await page.request.get(reachable.toString());
+  return { status: response.status(), contentType: response.headers()['content-type'], body: await response.body() };
 }

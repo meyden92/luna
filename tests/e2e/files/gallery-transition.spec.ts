@@ -60,14 +60,16 @@ test('a layout change animates only the cards on screen, however many are loaded
           }).length;
         const before = onScreenCards();
         const animated = new Set<string>();
-        const started = performance.now();
+        let running = false;
         const sample = () => {
+          const wasRunning = running;
+          running = document.documentElement.dataset.vt === 'gallery';
           for (const animation of document.getAnimations()) {
             const pseudo = (animation.effect as KeyframeEffect | null)?.pseudoElement ?? '';
             if (pseudo.startsWith('::view-transition-group(c-')) animated.add(pseudo);
           }
-          if (performance.now() - started < 1_500) requestAnimationFrame(sample);
-          else resolve({ animated: animated.size, onScreen: before + onScreenCards() });
+          if (wasRunning && !running) resolve({ animated: animated.size, onScreen: before + onScreenCards() });
+          else requestAnimationFrame(sample);
         };
         requestAnimationFrame(sample);
       }),

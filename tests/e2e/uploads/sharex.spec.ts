@@ -5,6 +5,7 @@ import { file } from '../../../src/db/schema/files';
 import { test } from '../fixtures/test';
 import { SHAREX_MAX_UPLOAD_BYTES } from '../stack-env';
 import { uniquePrefix } from '../utils/own-files';
+import { fetchPublicObject } from '../utils/served-files';
 import { createToken, declaredLengthPost, revokeToken, sharexPost, storedFile, withToken } from '../utils/uploads';
 
 // ShareX uploads: the Token in the header or the form, the links the response hands back,
@@ -68,9 +69,9 @@ test('a Token in the form field uploads', async ({ workerPage, playwright, stack
 
     const stored = await storedFile(db, bucket, name);
     expect(stored.bytes.equals(readFileSync(entry.path))).toBe(true);
-    const response = (await workerPage.goto(link))!;
-    expect(response.ok()).toBe(true);
-    expect((await response.body()).equals(readFileSync(entry.path))).toBe(true);
+    const response = await fetchPublicObject(workerPage, link);
+    expect(response.status).toBe(200);
+    expect(response.body.equals(readFileSync(entry.path))).toBe(true);
   });
 });
 

@@ -168,7 +168,7 @@ function FormViewPage() {
       <FormShareViewer
         shareId={share.id}
         title={share.title}
-        fields={share.fields}
+        fields={activeClaim.fields}
         expiresAt={expiresAt}
         maxViews={share.maxViews}
         viewCount={viewCount}

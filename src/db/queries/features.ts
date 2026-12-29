@@ -207,9 +207,14 @@ export async function softDeleteOwnedFormShare(
   return before;
 }
 
-/** A live share with its fields in display order — the public share page's read. */
-export function getFormShareWithFields(id: string) {
-  return db.query.formShare.findFirst({
+/** A live share without its fields: those are only handed out with a claimed view. */
+export function getLiveFormShare(id: string) {
+  return db.query.formShare.findFirst({ where: { id, isDeleted: false } });
+}
+
+/** A live share with its fields in display order. */
+export function getFormShareWithFields(id: string, handle: AuditHandle = db) {
+  return handle.query.formShare.findFirst({
     where: { id, isDeleted: false },
     with: { fields: { orderBy: { sortOrder: 'asc' } } },
   });
@@ -224,7 +229,7 @@ export type FormShareClaim =
       expiresAt: Date | null;
       maxViews: number | null;
       viewCount: number;
-      hasSensitiveFields: boolean;
+      fields: (typeof formShareField.$inferSelect)[];
     };
 
 /**
@@ -266,10 +271,7 @@ export async function claimFormShareView(id: string, handle: AuditHandle = db): 
       .returning();
     if (!after) return { status: 'not-found' };
 
-    const [sensitive] = await tx
-      .select({ total: count() })
-      .from(formShareField)
-      .where(and(eq(formShareField.formId, id), eq(formShareField.isSensitive, true)));
+    const share = await getFormShareWithFields(id, tx);
 
     return {
       status: 'ok',
@@ -277,7 +279,7 @@ export async function claimFormShareView(id: string, handle: AuditHandle = db): 
       expiresAt: after.expiresAt,
       maxViews: after.maxViews,
       viewCount: after.viewCount,
-      hasSensitiveFields: Number(sensitive?.total ?? 0) > 0,
+      fields: share?.fields ?? [],
     };
   });
 }

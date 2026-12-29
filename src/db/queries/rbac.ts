@@ -1,4 +1,5 @@
-import { and, count, eq } from 'drizzle-orm';
+import { and, count, eq, isNotNull, isNull, lte, or } from 'drizzle-orm';
+import { UserFacingError } from '@/libs/user-facing-error';
 import { type AuditHandle, writeAuditLog } from '../audit';
 import { db } from '../client';
 import { rbacGroup, userGroupAssignment } from '../schema/admin';
@@ -64,6 +65,31 @@ export async function isUserAdmin(userId: string, handle: AuditHandle = db): Pro
 
   if (!row) return false;
   return row.isSuperAdmin || row.adminGroups > 0;
+}
+
+/**
+ * Refuses to leave the instance without an admin who can still sign in. Call it
+ * inside the transaction, after the write that took an admin away: throwing
+ * rolls that write back.
+ */
+export async function assertActiveAdminRemains(handle: AuditHandle): Promise<void> {
+  // Two admins removing each other at once would each still see the other as active, so the checks take turns.
+  await handle.select({ id: rbacGroup.id }).from(rbacGroup).where(eq(rbacGroup.key, ADMIN_GROUP_KEY)).for('no key update');
+
+  const [remaining] = await handle
+    .select({ id: user.id })
+    .from(user)
+    .leftJoin(userGroupAssignment, eq(userGroupAssignment.userId, user.id))
+    .leftJoin(rbacGroup, and(eq(rbacGroup.id, userGroupAssignment.groupId), eq(rbacGroup.key, ADMIN_GROUP_KEY)))
+    .where(
+      and(
+        or(eq(user.isSuperAdmin, true), isNotNull(rbacGroup.id)),
+        eq(user.isDeleted, false),
+        or(isNull(user.banned), eq(user.banned, false), lte(user.banExpires, new Date())),
+      ),
+    )
+    .limit(1);
+  if (!remaining) throw new UserFacingError('This is the last active admin. Make someone else an admin first.');
 }
 
 /**

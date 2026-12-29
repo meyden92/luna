@@ -23,6 +23,7 @@ import { ensureBaseGroups, ensureUserHasDefaultGroup, includeDefaultGroup } from
 import { ADMIN_GROUP_KEY, invalidateAuthorizationContext, USER_GROUP_KEY } from '@/libs/rbac/service';
 import { fileS3Key, getS3 } from '@/libs/S3Helper';
 import { MAX_STORAGE_QUOTA_MIB } from '@/libs/storage-quota';
+import { UserFacingError } from '@/libs/user-facing-error';
 import { createUserSchema, resetUserPasswordSchema } from '@/schemas/credentials-schema';
 import { userIdFromCtx as adminIdFromCtx } from '@/server/middleware/context-helpers';
 import { appMiddleware } from '@/server/server-fn';
@@ -165,7 +166,10 @@ export const suspendUser = createServerFn({ method: 'POST' })
   .middleware(appMiddleware({ auth: 'admin' }))
   .validator(userIdSchema)
   .handler(async ({ data, context }) => {
-    await suspendUserAccount({ id: data.id, banReason: SUSPENDED_BAN_REASON }, adminIdFromCtx(context));
+    const adminId = adminIdFromCtx(context);
+    if (adminId === data.id) throw new UserFacingError('You cannot suspend your own account');
+
+    await suspendUserAccount({ id: data.id, banReason: SUSPENDED_BAN_REASON }, adminId);
     return { success: true };
   });
 

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, type Page } from '@playwright/test';
 import { test } from '../fixtures/test';
 import { fixtureUser } from '../fixtures/users';
+import { packGlb } from '../stack/fal-fake/glb';
 import { clickUntil, untilHydrated } from '../utils/hydration';
 import { expectModelLoaded, expectModelTurns, MODEL_FAILURES } from '../utils/model-viewer';
 import { servedFile } from '../utils/served-files';
@@ -22,6 +23,25 @@ async function fetchPublicObject(page: Page, url: string) {
   reachable.hostname = '127.0.0.1';
   const response = await page.request.get(reachable.toString());
   return { status: response.status(), contentType: response.headers()['content-type'], body: await response.body() };
+}
+
+/** Records the URLs the page requests over HTTP, whether or not they succeed. */
+function recordRequests(page: Page): URL[] {
+  const requested: URL[] = [];
+  page.on('request', (request) => {
+    if (request.url().startsWith('http')) requested.push(new URL(request.url()));
+  });
+  return requested;
+}
+
+/** `cube.glb` with a texture on another host. */
+function cubeWithTextureAt(uri: string, cube: Buffer): Buffer {
+  const jsonLength = cube.readUInt32LE(12);
+  const gltf = JSON.parse(cube.toString('utf8', 20, 20 + jsonLength));
+  gltf.images = [{ uri }];
+  gltf.textures = [{ source: 0 }];
+  gltf.materials[0].pbrMetallicRoughness.baseColorTexture = { index: 0 };
+  return Buffer.from(packGlb(gltf, cube.subarray(28 + jsonLength)));
 }
 
 test.describe('a public file', () => {
@@ -110,6 +130,39 @@ test.describe('a public file', () => {
     await expect(page.getByText('04 · 3D MODEL', { exact: true })).toBeVisible();
     await expectModelLoaded(page);
     await expectModelTurns(page);
+  });
+
+  test('a Draco-compressed 3D model opens with a decoder from LunaShare', async ({ page, stack, gallery, db }) => {
+    const stackHosts = [stack.E2E_BASE_URL, stack.E2E_CDN_URL].map((url) => new URL(url).host);
+    const cube = await servedFile(gallery, db, 'cube.glb', { private: false });
+    const dracoCube = await servedFile(gallery, db, 'cube-draco.glb', { private: false });
+    const requested = recordRequests(page);
+    const decoders = () => requested.map((url) => url.pathname).filter((path) => path.startsWith('/model-viewer/'));
+
+    await page.goto(`/view/${cube.id}`);
+    await expectModelLoaded(page);
+    expect(decoders()).toEqual([]);
+
+    await page.goto(`/view/${dracoCube.id}`);
+    await expectModelLoaded(page);
+    expect(decoders().sort()).toEqual(['/model-viewer/draco/draco_decoder.wasm', '/model-viewer/draco/draco_wasm_wrapper.js']);
+    expect(requested.filter((url) => !stackHosts.includes(url.host)).map(String)).toEqual([]);
+  });
+
+  test('a 3D model cannot make the page request another host', async ({ page, gallery, db }) => {
+    const cube = await servedFile(gallery, db, 'cube.glb', { private: false });
+    const requested = recordRequests(page);
+    await page.route(/cube.*\.glb/, (route) =>
+      route.fulfill({
+        contentType: 'model/gltf-binary',
+        headers: { 'access-control-allow-origin': '*' },
+        body: cubeWithTextureAt('https://elsewhere.test/texture.png', cube.bytes),
+      }),
+    );
+    await page.goto(`/view/${cube.id}`);
+
+    await expectModelLoaded(page);
+    expect(requested.filter((url) => url.host === 'elsewhere.test')).toEqual([]);
   });
 
   for (const failure of MODEL_FAILURES) {

@@ -14,6 +14,7 @@
  * silently drops the EXIF or PDF metadata fails here instead of in a spec.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import exifr from 'exifr';
 import { gzipSync, zipSync } from 'fflate';
@@ -212,18 +213,23 @@ cubeBinary.set(new Uint8Array(cubeIndices.buffer), cubeVertices.byteLength);
 const FLOAT = 5126;
 const UNSIGNED_SHORT = 5123;
 const vertexAttribute = { bufferView: 0, componentType: FLOAT, count: CUBE_FACES.length * 4, type: 'VEC3' };
+const cubeBounds = { min: [-1, -1, -1], max: [1, 1, 1] };
+const cubePrimitive = { attributes: { POSITION: 0, NORMAL: 1, COLOR_0: 2 }, indices: 3, material: 0 };
+const cubeScene = {
+  asset: { version: '2.0' },
+  scene: 0,
+  scenes: [{ nodes: [0] }],
+  nodes: [{ mesh: 0 }],
+  meshes: [{ primitives: [cubePrimitive] }],
+  materials: [{ pbrMetallicRoughness: { metallicFactor: 0 } }],
+};
 write(
   'cube.glb',
   packGlb(
     {
-      asset: { version: '2.0' },
-      scene: 0,
-      scenes: [{ nodes: [0] }],
-      nodes: [{ mesh: 0 }],
-      meshes: [{ primitives: [{ attributes: { POSITION: 0, NORMAL: 1, COLOR_0: 2 }, indices: 3, material: 0 }] }],
-      materials: [{ pbrMetallicRoughness: { metallicFactor: 0 } }],
+      ...cubeScene,
       accessors: [
-        { ...vertexAttribute, min: [-1, -1, -1], max: [1, 1, 1] },
+        { ...vertexAttribute, ...cubeBounds },
         { ...vertexAttribute, byteOffset: 12 },
         { ...vertexAttribute, byteOffset: 24 },
         { bufferView: 1, componentType: UNSIGNED_SHORT, count: cubeIndices.length, type: 'SCALAR' },
@@ -235,6 +241,54 @@ write(
       buffers: [{ byteLength: cubeBinary.byteLength }],
     },
     cubeBinary,
+  ),
+);
+
+// The same cube, Draco-compressed. The encoder comes with three.js, which `@google/model-viewer` brings along.
+const draco = createRequire(import.meta.url)('three/examples/jsm/libs/draco/gltf/draco_encoder.js')();
+const dracoMesh = new draco.Mesh();
+const dracoBuilder = new draco.MeshBuilder();
+dracoBuilder.AddFacesToMesh(dracoMesh, cubeIndices.length / 3, cubeIndices);
+const addToDracoMesh = (type: number, offset: number): number => {
+  const values = Float32Array.from(
+    { length: vertexAttribute.count * 3 },
+    (_, i) => cubeVertices[Math.floor(i / 3) * 9 + offset + (i % 3)]!,
+  );
+  return dracoBuilder.AddFloatAttributeToMesh(dracoMesh, type, vertexAttribute.count, 3, values);
+};
+const dracoAttributes = {
+  POSITION: addToDracoMesh(draco.POSITION, 0),
+  NORMAL: addToDracoMesh(draco.NORMAL, 3),
+  COLOR_0: addToDracoMesh(draco.COLOR, 6),
+};
+const dracoOutput = new draco.DracoInt8Array();
+const dracoLength: number = new draco.Encoder().EncodeMeshToDracoBuffer(dracoMesh, dracoOutput);
+if (dracoLength === 0) throw new Error('Draco encoding failed');
+const dracoBinary = new Uint8Array(Math.ceil(dracoLength / 4) * 4);
+for (let i = 0; i < dracoLength; i++) dracoBinary[i] = dracoOutput.GetValue(i);
+const { bufferView: _, ...dracoAttribute } = vertexAttribute;
+write(
+  'cube-draco.glb',
+  packGlb(
+    {
+      ...cubeScene,
+      extensionsUsed: ['KHR_draco_mesh_compression'],
+      extensionsRequired: ['KHR_draco_mesh_compression'],
+      meshes: [
+        {
+          primitives: [{ ...cubePrimitive, extensions: { KHR_draco_mesh_compression: { bufferView: 0, attributes: dracoAttributes } } }],
+        },
+      ],
+      accessors: [
+        { ...dracoAttribute, ...cubeBounds },
+        dracoAttribute,
+        dracoAttribute,
+        { componentType: UNSIGNED_SHORT, count: cubeIndices.length, type: 'SCALAR' },
+      ],
+      bufferViews: [{ buffer: 0, byteLength: dracoLength }],
+      buffers: [{ byteLength: dracoBinary.byteLength }],
+    },
+    dracoBinary,
   ),
 );
 

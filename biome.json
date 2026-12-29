@@ -21,6 +21,7 @@
       "!!**/test-results",
       "!!**/tests/e2e/.auth",
       "!!**/tests/e2e/fixtures/files",
+      "!!**/public/model-viewer",
       "!!video"
     ]
   },

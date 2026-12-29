@@ -42,17 +42,20 @@ function copyTitle(name: string, copy: number): string {
 
 // Folders by position mod 7 (3 of 7 in no folder, 2 in Travel, 1 each in Work
 // and Archive) and privacy by position mod 5 cross over, so every Scope holds
-// public and private files of several kinds.
+// public and private files of several kinds. Privacy moves on by one with every
+// round, so it does not stick to the same corpus files whatever the corpus size.
 const FOLDER_PATTERN: (GalleryFolder | null)[] = [null, null, null, 'Travel', 'Travel', 'Work', 'Archive'];
 
 /** The whole corpus, then copies of it, to `GALLERY_SIZE` files. */
 export const GALLERY_UPLOADS: readonly GalleryUpload[] = Array.from({ length: GALLERY_SIZE }, (_, i) => {
-  const source = CORPUS[i % CORPUS.length]!;
+  const position = i % CORPUS.length;
+  const round = Math.floor(i / CORPUS.length);
+  const source = CORPUS[position]!;
   return {
-    title: copyTitle(source.name, Math.floor(i / CORPUS.length) + 1),
+    title: copyTitle(source.name, round + 1),
     source,
     folder: FOLDER_PATTERN[i % FOLDER_PATTERN.length]!,
-    private: i % 5 === 2,
+    private: (position + round) % 5 === 2,
   };
 });
 

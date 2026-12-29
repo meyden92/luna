@@ -1,4 +1,4 @@
-import { format, isSameDay, isSameMonth, isSameYear, startOfDay, startOfWeek } from 'date-fns';
+import { format, isSameDay, isSameMonth, isSameYear, max, min, startOfDay, startOfWeek } from 'date-fns';
 
 /**
  * A run of files under one date heading. The id is stable for a given `now`, so
@@ -42,8 +42,8 @@ function bucketFor(date: Date, now: Date): { bucket: Bucket; label: string } {
  * taken from the extremes rather than the first and last element.
  */
 function dateLabelFor(dates: Date[]): string {
-  const earliest = dates.reduce((a, b) => (a < b ? a : b));
-  const latest = dates.reduce((a, b) => (a > b ? a : b));
+  const earliest = min(dates);
+  const latest = max(dates);
 
   if (isSameDay(earliest, latest)) return format(latest, 'EEE, MMM d');
   if (isSameMonth(earliest, latest)) return `${format(earliest, 'MMM d')} – ${format(latest, 'd')}`;

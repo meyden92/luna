@@ -26,8 +26,7 @@ import styles from './AppNav.module.css';
 
 /** A destination, or a label whose destinations live in a dropdown. `studio` entries show only while the Studio is enabled. */
 type NavEntry =
-  | { label: string; to: LinkTo; studio?: true }
-  | { label: string; match: string; children: readonly { label: string; to: LinkTo }[] };
+  { label: string; to: LinkTo; studio?: true } | { label: string; match: string; children: readonly { label: string; to: LinkTo }[] };
 
 type LinkTo = React.ComponentProps<typeof Link>['to'];
 

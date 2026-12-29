@@ -34,9 +34,7 @@ export type ViewableFile = {
 };
 
 export type ViewableFileResult =
-  | { status: 'ok'; file: ViewableFile }
-  | { status: 'forbidden'; authenticated: boolean }
-  | { status: 'not-found' };
+  { status: 'ok'; file: ViewableFile } | { status: 'forbidden'; authenticated: boolean } | { status: 'not-found' };
 
 export const getViewableFile = createServerFn({ method: 'GET' })
   .middleware(appMiddleware({ auth: 'none', rateLimit: RATE_LIMITS.publicFileView }))

@@ -2,6 +2,75 @@
 
 Every LunaShare release, newest first. Entries up to v4.7.0 were rewritten from their GitHub releases, or from the tag message where no release exists.
 
+## v4.11.0 (2026-12-29)
+
+**The One Where Private Files Move Out and Get Their Own Place**
+
+Private files used to share a flat with the public ones and rely on a "please don't look" sign on the door. In this release they can move into a bucket of their own, deleted files take their direct links with them, and your gallery stops loading 12 MB originals just to draw a card the size of a coaster. Most of the rest is us going through the house, fixing locks and changing batteries.
+
+### ✨ New
+
+🔐 **A room of one's own.** Admins can set a **Private bucket** under **Settings → Vault** (`AWS_PRIVATE_BUCKET_NAME`). Private and deleted files then live there, without a public address, and move back when you make them public or restore them. The new task `move-files-to-private-bucket` under **Admin → Tasks** brings over what you already have. Without that bucket, private files depend on the permissions your storage offers per file, and the admin area tells you so.
+
+🖼️ **Thumbnails, finally thumb-sized.** Every image gets a small WebP (at most 800 px per side) at upload, and Files and the filmstrip load that instead of the original. The Preview, direct links and the clipboard still use the real thing. Animated images show a still on their card. The task `create-thumbnails` catches up on older images.
+
+### 🔧 Improved
+
+🔑 **We forgot your Token, on purpose.** Upload Tokens are stored only as hashes, so the key is shown once, when you create it, and the ShareX config is downloaded in that same dialog. Keys already set up in ShareX keep working. If you need a config for an old Token, create a new one.
+
+🚪 **Last one out can't lock the door.** Suspending, deleting or demoting an account is refused when no active admin would be left, and nobody can suspend themselves.
+
+🧾 **The audit log goes on a diet.** The new task `prune-audit-log` runs daily at 03:30 UTC and deletes entries older than 365 days.
+
+🚚 **Big downloads travel light.** The server passes on files above 8 MiB piece by piece instead of holding all of them in memory. Resized images from `/cdn` come in fixed size and quality steps, stand upright, and each address can request 30 new variants a minute. Ones that already exist are not limited.
+
+🛑 **Finishing its sentence.** When the server stops, it waits up to 25 seconds for running uploads, Automations, Analyses and tasks.
+
+### 🐛 Fixed
+
+🗑️ **Deleted means the link, too.** Deleting a file also takes its direct storage link offline, and restoring brings it back. Copies a CDN has already cached stay until they expire or are purged.
+
+👤 **"Only me" is not a crime.** Files uploaded as "Only me" are private now, without being quarantined as well.
+
+📝 **Form shares are back in business.** **New form share** is in the list again, "30 days" can be saved, and the page hands out its fields only once the view has been counted.
+
+👻 **Goodbye, ghost triggers.** The Automation triggers for views, form submits, schedules and manual starts never fired, so they are gone. "Uploaded" and "analysed" remain.
+
+🛡️ **Direct links mind their manners.** `/api/d` shows only a fixed list of file types in the browser and downloads everything else.
+
+### 🧪 Under the hood
+
+Bun is pinned to 1.5.0, the Anthropic SDK, Nitro, FFmpeg, Fontsource and a pile of smaller dependencies are up to date, and `motion` left without anyone noticing.
+CI fails on lint warnings, runs the database tests and puts release PRs through the whole e2e suite.
+Server logs are one JSON object per line with a request id, and `/api/health` also checks the database.
+The glossary and ADRs 0015 and 0016 cover the private bucket and 3D model Thumbnails, which are still to come.
+
+### ⬆️ Upgrade
+
+**This release needs database migrations.** The image's entrypoint applies them on start. Elsewhere, run `bun run db:migrate` when you deploy:
+
+- `20261229101629_clear_false_quarantine` clears the quarantine status of files without a moderation case.
+- `20261229101813_retire_dead_automation_triggers` sets Automations with a removed trigger to "uploaded" and switches them off. Check them before you switch them on again.
+- `20261229101910_token_key_hash` renames `token.key` to `token.key_hash` and replaces the keys with their hashes. **This cannot be undone.** Upload Tokens do not work with older images afterwards, so back up the database first.
+- `20261229102133_thankful_the_enforcers` changes `form_share.expires_in_ms` to `bigint`.
+- `20261229102928_violet_magik` adds `file.in_private_bucket`, `file.thumbnail_key` and `file_rendition.in_private_bucket`.
+
+Give the container a stop grace period of at least 30 seconds. `docker-compose.yml` sets it; elsewhere, set it yourself.
+
+No environment variable has to be added. To set up the private bucket:
+
+1. Create a second bucket without public access or a CDN domain. Allow the existing key pair to read and write it, and allow cross-origin `GET` from the app's origin.
+2. Set it as **Private bucket** under **Settings → Vault** right after deploying. On storage without per-object permissions, such as Cloudflare R2, files can be neither deleted nor made private until this is done.
+3. Run `move-files-to-private-bucket` and then `create-thumbnails` under **Admin → Tasks**, and purge the CDN cache.
+
+After files have moved, do not clear the entry or go back to an older version, or the files in the private bucket become unreachable. If you stay without a private bucket on storage that has per-object permissions, run `bun scripts/storage/withdraw-deleted.ts` once in the app container to take the links of files deleted earlier offline.
+
+The first run of `prune-audit-log` permanently deletes audit entries older than a year. Export them first if you need them.
+
+The v4.11.0 tag triggers the GHCR image build, publishes the versioned and latest tags and deploys to Coolify.
+
+Implemented in #344 (for #341), #350 (for #342), #355 (for #343), #357 (for #266, #352, #353), #359 (for #345, #347, #358), #360 (for #323, #346, #348, #349), #361 (for #351, #356), #364 (for #363) and #375 (for #374).
+
 ## v4.10.0 (2026-11-29)
 
 **The One Where Your Files Finally Get Someone Who Looks at Them**

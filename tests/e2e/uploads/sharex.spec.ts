@@ -5,7 +5,7 @@ import { file } from '../../../src/db/schema/files';
 import { test } from '../fixtures/test';
 import { SHAREX_MAX_UPLOAD_BYTES } from '../stack-env';
 import { uniquePrefix } from '../utils/own-files';
-import { createToken, declaredLengthPost, revokeToken, sharexPost, storedFile, withToken } from '../utils/uploads';
+import { createToken, declaredLengthPost, revokeToken, sharexPost, stalledSharexPost, storedFile, withToken } from '../utils/uploads';
 
 // ShareX uploads: the Token in the header or the form, the links the response hands back,
 // and the refusals. Serial, so the stack's ShareX concurrency of 2 is never approached.
@@ -133,4 +133,19 @@ test('a file one byte over the ShareX limit is refused with 413 and nothing is s
     expect(body).toEqual({ error: 'File too large', code: 'PAYLOAD_TOO_LARGE' });
     expect(await db.select().from(file).where(eq(file.title, name))).toHaveLength(0);
   });
+});
+
+test('requests without a valid Token cannot occupy the upload slots', async ({ workerPage, playwright, stack, corpus }) => {
+  const entry = corpus.file('notes.txt');
+  // More than the stack's two slots, each held open by a body that never finishes.
+  const stalled = Array.from({ length: 4 }, () => stalledSharexPost(stack.E2E_BASE_URL));
+  try {
+    await Promise.all(stalled.map((post) => post.sent));
+    await withToken(workerPage, 'sx-slots-token', async (key) => {
+      const upload = { name: `${uniquePrefix('sx-slots')} ${entry.name}`, mimeType: entry.mimeType, buffer: readFileSync(entry.path) };
+      expect((await sharexPost(playwright, stack.E2E_BASE_URL, upload, { bearer: key })).status).toBe(200);
+    });
+  } finally {
+    for (const post of stalled) post.abort();
+  }
 });

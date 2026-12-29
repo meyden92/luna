@@ -197,6 +197,16 @@ export function listModerationQueue(limit = 100, handle: AuditHandle = db) {
     .limit(limit);
 }
 
+/** The file a moderation case is about, or undefined when either is gone. */
+export async function getModerationCaseFile(caseId: string, handle: AuditHandle = db) {
+  const [row] = await handle
+    .select({ ownerId: file.ownerId, url: file.url, private: file.private })
+    .from(moderationCase)
+    .innerJoin(file, eq(file.id, moderationCase.fileId))
+    .where(eq(moderationCase.id, caseId));
+  return row;
+}
+
 /** Whether a file already has an open (quarantined) case — the rescan's guard. */
 export async function findOpenModerationCase(fileId: string, handle: AuditHandle = db) {
   const [row] = await handle

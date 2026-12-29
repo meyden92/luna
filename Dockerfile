@@ -1,4 +1,5 @@
-FROM oven/bun:1-alpine AS base
+# Same version as .bun-version.
+FROM oven/bun:1.5.0-alpine AS base
 WORKDIR /app
 
 # --- dependencies -----------------------------------------------------------

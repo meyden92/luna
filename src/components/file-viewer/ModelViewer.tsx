@@ -1,6 +1,6 @@
 import '@google/model-viewer';
 import type { ModelViewerElement } from '@google/model-viewer';
-import { useEffect } from 'react';
+import { useEffect, useEffectEvent } from 'react';
 import styles from './ModelViewer.module.css';
 
 export interface ModelViewerProps {
@@ -18,11 +18,19 @@ const canRender3d = document.createElement('canvas').getContext('webgl2') !== nu
  * import it lazily and only in the browser, or use `ModelContainer`.
  */
 export default function ModelViewer({ src, label, onLoad, onError }: ModelViewerProps) {
+  const reportMissingWebGl = useEffectEvent(() => onError?.());
   useEffect(() => {
-    if (!canRender3d) onError?.();
-  }, [onError]);
+    if (!canRender3d) reportMissingWebGl();
+  }, []);
 
   if (!canRender3d) return null;
+
+  const handleError = (event: Event) => {
+    const viewer = event.currentTarget as ModelViewerElement;
+    // Once loaded, the viewer recovers from a lost WebGL context by itself.
+    if (viewer.loaded && (event as CustomEvent<{ type: string }>).detail.type === 'webglcontextlost') return;
+    onError?.();
+  };
 
   return (
     <model-viewer
@@ -32,7 +40,7 @@ export default function ModelViewer({ src, label, onLoad, onError }: ModelViewer
       camera-controls=""
       auto-rotate=""
       onload={(event) => onLoad?.(event.currentTarget as ModelViewerElement)}
-      onerror={() => onError?.()}
+      onerror={handleError}
     />
   );
 }

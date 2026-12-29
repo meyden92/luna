@@ -3,7 +3,7 @@ import { expect, type FrameLocator, type Page } from '@playwright/test';
 import { corpusFile } from '../fixtures/corpus';
 
 /** The parts of the `<model-viewer>` element specs read. */
-type ViewerElement = HTMLElement & { loaded: boolean; getCameraOrbit(): { theta: number } };
+type ViewerElement = HTMLElement & { loaded: boolean; turnedByUser?: boolean };
 
 /** Its script (three.js, 1 MB) loads on demand, then WebGL starts up without a GPU. */
 const LOAD_TIMEOUT_MS = 30_000;
@@ -19,15 +19,45 @@ export async function expectModelLoaded(page: Page | FrameLocator): Promise<void
 /** Drags across the 3D model as a visitor would and checks that the camera went around it. */
 export async function expectModelTurns(page: Page): Promise<void> {
   const viewer = page.locator('model-viewer');
-  const angle = () => viewer.evaluate((element: ViewerElement) => element.getCameraOrbit().theta);
-  const before = await angle();
+  // The camera also moves by itself (the viewer wiggles to invite a drag), so only a move it puts down to the user counts.
+  await viewer.evaluate((element: ViewerElement) =>
+    element.addEventListener('camera-change', (event) => {
+      if ((event as CustomEvent<{ source: string }>).detail.source === 'user-interaction') element.turnedByUser = true;
+    }),
+  );
   const box = (await viewer.boundingBox())!;
   const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   await page.mouse.move(middle.x, middle.y);
   await page.mouse.down();
   await page.mouse.move(middle.x + 100, middle.y, { steps: 5 });
   await page.mouse.up();
-  await expect.poll(async () => Math.abs((await angle()) - before)).toBeGreaterThan(0.1);
+  await expect(viewer).toHaveJSProperty('turnedByUser', true);
+}
+
+/** Remembers the page's WebGL contexts, so `loseWebGl` can take them away. Call it before opening the file. */
+export async function trackWebGl(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const contexts: WebGL2RenderingContext[] = [];
+    Object.assign(window, { webGlContexts: contexts });
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...args: unknown[]) {
+      const context = Reflect.apply(original, this, args);
+      if (context instanceof WebGL2RenderingContext) contexts.push(context);
+      return context;
+    } as typeof original;
+  });
+}
+
+/** Loses every WebGL context as a GPU reset would and resolves once the viewer has been told; `restore` brings them back. */
+export async function loseWebGl(page: Page, options: { restore: boolean }): Promise<void> {
+  await page.locator('model-viewer').evaluate(async (element, restore) => {
+    const { webGlContexts } = window as unknown as { webGlContexts: WebGL2RenderingContext[] };
+    const extensions = webGlContexts.map((context) => context.getExtension('WEBGL_lose_context'));
+    const told = new Promise((resolve) => element.addEventListener('error', resolve, { once: true }));
+    for (const extension of extensions) extension?.loseContext();
+    await told;
+    if (restore) for (const extension of extensions) extension?.restoreContext();
+  }, options.restore);
 }
 
 /** The ways a 3D model cannot be shown. `apply` sets one up on a page that has not opened the file yet. */
@@ -45,12 +75,15 @@ export const MODEL_FAILURES: { name: string; apply: (page: Page) => Promise<unkn
   },
   {
     name: 'a refused cross-origin request',
-    // Playwright adds the header to a response that lacks it, so it names another origin instead.
+    // The header names another origin, because Playwright adds it to a response without one.
     apply: (page) =>
-      page.route(/cube.*\.glb/, async (route) => {
-        const response = await route.fetch();
-        await route.fulfill({ response, headers: { ...response.headers(), 'access-control-allow-origin': 'https://elsewhere.test' } });
-      }),
+      page.route(/cube.*\.glb/, (route) =>
+        route.fulfill({
+          contentType: 'model/gltf-binary',
+          headers: { 'access-control-allow-origin': 'https://elsewhere.test' },
+          body: readFileSync(corpusFile('cube.glb').path),
+        }),
+      ),
   },
   {
     name: 'a browser without WebGL',

@@ -99,6 +99,8 @@ test('the History category filter shows a long Category name whole, clear of the
   const openFilter = async () => {
     await filter.click();
     await options.evaluate(async (list) => {
+      // The transitions start only when this goes, a few frames after the list is there.
+      while (list.closest('[data-starting-style]')) await new Promise((resolve) => requestAnimationFrame(resolve));
       for (let element: Element | null = list; element; element = element.parentElement) {
         await Promise.allSettled(element.getAnimations().map((animation) => animation.finished));
       }
@@ -287,9 +289,12 @@ test('a [slow] Generation is cancelled, and the active limit is refused inline',
 
   try {
     await openStudio(workerPage, model);
-    for (const n of [1, 2, 3]) await generate(workerPage, `${prompt} ${n}`);
     const entries = workerPage.getByRole('region', { name: 'History' }).getByRole('article', { name: model.name });
-    await expect(entries).toHaveCount(3);
+    for (const n of [1, 2, 3]) {
+      await generate(workerPage, `${prompt} ${n}`);
+      // A prompt typed while the form locks for the one before is lost, and that one would be sent again.
+      await expect(entries).toHaveCount(n);
+    }
 
     await generate(workerPage, `${prompt} 4`);
     await expect(workerPage.getByRole('region', { name: 'Generate' }).getByRole('alert')).toHaveText(

@@ -4,7 +4,7 @@ import type { FFmpeg } from '@ffmpeg/ffmpeg';
 // is unavailable — the worker falls back to `await import(coreURL)` and reads
 // `.default`. Only the ESM core build has that export; the UMD build resolves to
 // `undefined` and the worker throws "failed to import ffmpeg-core.js".
-const FFMPEG_CORE_BASE_URL = 'https://unpkg.com/@ffmpeg/core@0.12.10/dist/esm';
+const FFMPEG_CORE_BASE_URL = 'https://unpkg.com/@ffmpeg/core@0.13.0/dist/esm';
 
 type FFmpegLoader = {
   getFFmpeg: () => Promise<FFmpeg>;

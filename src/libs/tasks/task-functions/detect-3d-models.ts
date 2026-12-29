@@ -1,6 +1,6 @@
 import { GetObjectCommand } from '@aws-sdk/client-s3';
 import { listUntypedGlbFiles, markFileAsModel3d } from '@/db/queries/tasks';
-import { throwIfAborted } from '@/libs/abort';
+import { isAbortError, throwIfAborted } from '@/libs/abort';
 import { createLogger } from '@/libs/logger';
 import { isGlb } from '@/libs/model-3d';
 import { fileLocation, getS3 } from '@/libs/S3Helper';
@@ -21,10 +21,13 @@ export const detect3dModelsExecutor: TaskFunction = async (...args) => {
     await Promise.all(
       files.slice(i, i + CONCURRENCY).map(async (file) => {
         try {
-          const object = await getS3().client.send(new GetObjectCommand({ ...fileLocation(file), Range: 'bytes=0-7' }));
+          const object = await getS3().client.send(new GetObjectCommand({ ...fileLocation(file), Range: 'bytes=0-7' }), {
+            abortSignal: signal,
+          });
           const header = await object.Body?.transformToByteArray();
           if (header && isGlb(header) && (await markFileAsModel3d(file.id))) results.recognised++;
         } catch (error) {
+          if (signal.aborted || isAbortError(error)) throw error;
           results.failed++;
           log.error('Checking a file for a 3D model failed', { fileId: file.id, error });
         }

@@ -2,6 +2,50 @@
 
 Every LunaShare release, newest first. Entries up to v4.7.0 were rewritten from their GitHub releases, or from the tag message where no release exists.
 
+## v4.12.0 (2026-12-29)
+
+**The One Where Your Files Learn to Do a Spin**
+
+You upload a 3D model, LunaShare shows you a grey icon and wishes you luck. That was the deal so far. Now `.glb` files are real files with a real viewer: you can turn them, zoom them, share them, and tell them apart without opening all fourteen.
+
+### ✨ New
+
+🧊 **Spin me right round.** Upload a `.glb` on the web or through ShareX and it works, whatever type your browser thinks it is. The Preview, the share page (`/view`) and embeds show a viewer: drag to turn, scroll to zoom. A file that only pretends to be a 3D model is stored as an ordinary file. Only `.glb` counts, so `.gltf`, STL, OBJ and FBX uploads don't get a viewer.
+
+📸 **Say cheese, cube.** 3D models get a Thumbnail, taken by your browser right after a web upload. The ones from ShareX, the Studio or the old days get theirs the first time you open them in the Preview (in a window that isn't tiny). It shows on the card, in the filmstrip and under the largest files.
+
+🔗 **Links that show what's inside.** Paste the link of a public 3D model into a chat and its Thumbnail comes along, once it has one. Private 3D models keep theirs to themselves.
+
+🗂️ **A drawer of their own.** Files has a **3D models** filter, so "Documents" no longer means "documents and also a dragon". **Settings → Storage** counts them separately, and admins can filter a User's files by them.
+
+🕵️ **Cold cases, reopened.** The new task `detect-3d-models` runs nightly at 04:15 UTC, finds `.glb` files that were stored as unknown files and gives them their identity back. In a hurry? Start it under **Admin → Tasks**.
+
+### 🔧 Improved
+
+🙈 **Google doesn't need to know.** The decoders for compressed 3D models (Draco, KTX2, Meshopt) come from your own LunaShare, and the viewer refuses to load anything from other hosts. A 3D model with textures on someone else's server shows up without them.
+
+⌨️ **Tab goes all the way round.** In the Preview, Tab now cycles through every control, the 3D model included. While a 3D model has focus, the arrow keys turn it. Otherwise they step through files as always.
+
+### 🐛 Fixed
+
+🖼️ **No more photos before the film is developed.** A Thumbnail is now announced only once it really sits in storage. Before, a gallery loaded at just the wrong moment could show a broken picture until the next reload.
+
+### 🧪 Under the hood
+
+New e2e specs for uploads, the viewer, Thumbnails, link previews and the task, with a plain and a Draco-compressed cube as test subjects. No cubes were harmed.
+The list of file kinds and the upload allowlist each live in one place now, instead of four and two.
+ADR 0016 explains why the browser, and not the server, takes the picture.
+
+### ⬆️ Upgrade
+
+No migrations and no new environment variables.
+
+The 3D viewer reads files directly from storage, so the main bucket (or the CDN in front of it) and the private bucket must allow cross-origin `GET` from the app's origin (CORS). Without it, 3D models show only an icon and the download. To check, request a public file with an `Origin` header and look for `Access-Control-Allow-Origin` in the answer.
+
+The v4.12.0 tag triggers the GHCR image build, publishes the versioned and latest tags and deploys to Coolify.
+
+Implemented in #377 (for #365, #366, #367, #368, #369, #370, #371, #372, #373).
+
 ## v4.11.0 (2026-12-29)
 
 **The One Where Private Files Move Out and Get Their Own Place**

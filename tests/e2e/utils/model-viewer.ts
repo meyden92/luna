@@ -3,17 +3,19 @@ import { expect, type FrameLocator, type Page } from '@playwright/test';
 import { corpusFile } from '../fixtures/corpus';
 
 /** The parts of the `<model-viewer>` element specs read. */
-type ViewerElement = HTMLElement & { loaded: boolean; turnedByUser?: boolean };
+type ViewerElement = HTMLElement & { loaded: boolean; inputSensitivity: number; turnedByUser?: boolean };
 
 /** Its script (three.js, 1 MB) loads on demand, then WebGL starts up without a GPU. */
 const LOAD_TIMEOUT_MS = 30_000;
 
-/** Waits until the 3D model on the page is loaded and its spinner is gone. */
+/** Waits until the 3D model on the page is loaded, its spinner is gone and it can be moved. */
 export async function expectModelLoaded(page: Page | FrameLocator): Promise<void> {
   const viewer = page.locator('model-viewer');
   await expect(viewer).toBeVisible({ timeout: LOAD_TIMEOUT_MS });
   await expect.poll(() => viewer.evaluate((element: ViewerElement) => element.loaded), { timeout: LOAD_TIMEOUT_MS }).toBe(true);
   await expect(page.getByRole('status', { name: 'Loading' })).toHaveCount(0);
+  // The 3D model holds still while the Preview takes its Thumbnail.
+  await expect.poll(() => viewer.evaluate((element: ViewerElement) => element.inputSensitivity)).toBe(1);
 }
 
 /** Checks that `act` turns the 3D model. The camera also moves by itself, so only a move it puts down to the user counts. */

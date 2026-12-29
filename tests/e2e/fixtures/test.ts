@@ -1,6 +1,7 @@
 import { S3Client } from '@aws-sdk/client-s3';
 import { type APIRequestContext, type Browser, test as base, type Page, type PlaywrightWorkerArgs } from '@playwright/test';
 import { S3_REGION, type StackEnv, stackEnv } from '../stack-env';
+import { isThumbnailCall } from '../utils/model-thumbnails';
 import { CORPUS, corpusByKind, corpusEdgeCase, corpusFile, corpusUploadable } from './corpus';
 import { createTestDb, type TestDb } from './db';
 import { type GalleryDataset, seededGallery } from './gallery';
@@ -113,7 +114,12 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
 
   adminPage: async ({ browser }, use) => withRolePage(browser, 'admin', use),
   adminRequest: async ({ playwright, stack }, use) => withRoleRequest(playwright, stack.E2E_BASE_URL, 'admin', use),
-  galleryPage: async ({ browser }, use) => withRolePage(browser, 'gallery', use),
+  galleryPage: async ({ browser }, use) =>
+    withRolePage(browser, 'gallery', async (page) => {
+      // Opening a 3D model in the Preview would store its Thumbnail in the read-only dataset.
+      await page.context().route('**/_serverFn/**', (route) => (isThumbnailCall(route.request()) ? route.abort() : route.fallback()));
+      await use(page);
+    }),
   galleryRequest: async ({ playwright, stack }, use) => withRoleRequest(playwright, stack.E2E_BASE_URL, 'gallery', use),
   workerPage: async ({ browser }, use, testInfo) => withRolePage(browser, workerRole(testInfo.parallelIndex), use),
   workerRequest: async ({ playwright, stack }, use, testInfo) =>

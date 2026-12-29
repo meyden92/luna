@@ -1,9 +1,12 @@
+import type { ModelViewerElement } from '@google/model-viewer';
+import { useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronLeft, ChevronRight, File, Loader2 } from 'lucide-react';
 import type React from 'react';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import ModelContainer from '@/components/file-viewer/ModelContainer';
 import { isModel3d } from '@/libs/model-3d';
+import { saveModelThumbnail, takeModelThumbnail } from '@/libs/model-thumbnail';
 import { getFileIcon } from '@/libs/utils';
 import styles from './Preview.module.css';
 import { PreviewPanel } from './PreviewPanel';
@@ -125,6 +128,7 @@ export function Preview({
   onLoadMore,
   loadingMore,
 }: PreviewProps) {
+  const queryClient = useQueryClient();
   const index = fileId === null ? -1 : files.findIndex((candidate) => candidate.id === fileId);
   const file = index === -1 ? undefined : files[index];
   const previous = index > 0 ? files[index - 1] : undefined;
@@ -263,6 +267,16 @@ export function Preview({
   // A click anywhere on the backdrop closes; a click on the file itself must not.
   const keepOpen = (event: React.MouseEvent) => event.stopPropagation();
 
+  const takeMissingThumbnail = async (viewer: ModelViewerElement) => {
+    try {
+      const picture = await takeModelThumbnail(viewer);
+      await saveModelThumbnail(queryClient, file.id, picture);
+    } catch (error) {
+      // Stepping on or closing takes the viewer away, which is no failure.
+      if (viewer.isConnected) console.error('Taking the Thumbnail of a 3D model failed', error);
+    }
+  };
+
   const placeholder = (
     <div
       className={styles.placeholder}
@@ -378,6 +392,7 @@ export function Preview({
               src={previewFileUrl(file)}
               label={file.name}
               fallback={placeholder}
+              onLoad={file.thumbnailKey ? undefined : takeMissingThumbnail}
             />
           </div>
         ) : (

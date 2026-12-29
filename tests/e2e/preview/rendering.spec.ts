@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 import { CORPUS } from '../fixtures/corpus';
 import { test } from '../fixtures/test';
+import { isThumbnailCall, THUMBNAILS_TIMEOUT_MS } from '../utils/model-thumbnails';
 import { expectModelLoaded, expectModelTurns, MODEL_FAILURES } from '../utils/model-viewer';
 import { galleryFileIds, previewOf } from '../utils/preview';
 import { servedFile } from '../utils/served-files';
@@ -85,11 +86,14 @@ for (const entry of CORPUS) {
 for (const visibility of ['public', 'private'] as const) {
   test(`a ${visibility} 3D model can be turned`, async ({ galleryPage, gallery, db }) => {
     const cube = await servedFile(gallery, db, 'cube.glb', { private: visibility === 'private' });
+    const notStored = galleryPage.waitForEvent('requestfailed', { predicate: isThumbnailCall, timeout: THUMBNAILS_TIMEOUT_MS });
     await galleryPage.goto(`/dashboard?file=${cube.id}`);
     await expect(previewOf(galleryPage, cube.title)).toBeVisible();
 
     await expectModelLoaded(galleryPage);
     await expectModelTurns(galleryPage);
+    // The dataset is read-only, so the `galleryPage` fixture drops the Thumbnail.
+    await notStored;
   });
 }
 

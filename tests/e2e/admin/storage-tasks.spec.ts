@@ -6,6 +6,7 @@ import { file } from '../../../src/db/schema/files';
 import type { TestDb } from '../fixtures/db';
 import { test } from '../fixtures/test';
 import { clickUntil } from '../utils/hydration';
+import { expectCardPicture } from '../utils/model-thumbnails';
 import { expectModelLoaded } from '../utils/model-viewer';
 import { uniquePrefix, uploadOwnFiles } from '../utils/own-files';
 
@@ -152,6 +153,12 @@ test('detect-3d-models makes the stored .glb files that are GLBs 3D models, and 
 
   expect(await rows()).toEqual(afterFirstRun);
   expect(await lastResult(db, 'detect-3d-models')).toMatchObject({ recognised: 0 });
+
+  // Its owner opening it gives it a Thumbnail, as for any other 3D model.
+  await workerPage.goto(`/dashboard?file=${real}`);
+  await expectModelLoaded(workerPage);
+  await workerPage.keyboard.press('Escape');
+  await expectCardPicture(workerPage, `${prefix} real.glb`);
 
   // A row without its object would turn up in other specs' views of the bucket.
   await db.update(file).set({ isDeleted: true, deletedAt: new Date() }).where(eq(file.id, missing));

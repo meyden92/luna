@@ -9,6 +9,7 @@ import { fixtureUserId, workerRole } from '../fixtures/users';
 import { MEDIA } from '../stack/fal-fake/catalog';
 import { falRequestContaining, falRequests, falUploads, releaseFalRequest } from '../utils/fal-fake';
 import { clickUntil } from '../utils/hydration';
+import { expectCardPicture } from '../utils/model-thumbnails';
 import { expectModelLoaded } from '../utils/model-viewer';
 import { cardOf, openOwnFiles, uniquePrefix, uploadOwnFiles } from '../utils/own-files';
 import { previewOf } from '../utils/preview';
@@ -231,7 +232,7 @@ test('audio plays inline', async ({ workerPage, db, stack }) => {
   await expect(historyEntry(workerPage, audio).locator('audio')).toHaveAttribute('src', /.+/);
 });
 
-test('a 3D model made from a picked file renders inline, and in the Preview once saved to Files', async ({
+test('a 3D model made from a picked file renders inline, and in the Preview once saved to Files, which gives it its Thumbnail', async ({
   workerPage,
   workerRequest,
   db,
@@ -260,6 +261,8 @@ test('a 3D model made from a picked file renders inline, and in the Preview once
   const title = `${mesh.name} 1.glb`;
   await clickUntil(cardOf(workerPage, title), previewOf(workerPage, title));
   await expectModelLoaded(workerPage);
+  await workerPage.keyboard.press('Escape');
+  await expectCardPicture(workerPage, title);
 });
 
 test('a [slow] Generation is cancelled, and the active limit is refused inline', async ({ workerPage, db, stack }, testInfo) => {

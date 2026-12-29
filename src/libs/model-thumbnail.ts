@@ -18,14 +18,20 @@ function assertOnPage(viewer: ModelViewerElement): void {
 
 /**
  * A picture of the whole 3D model, from its front, on a transparent background. The viewer must have loaded and be
- * inside the viewport; rejects when it is taken off the page meanwhile. While the tab is hidden this waits, because nothing is drawn then.
+ * inside the viewport; rejects when it is taken off the page meanwhile. While the tab is hidden this waits, because
+ * nothing is drawn then. The User cannot move the 3D model until the picture is taken.
  */
 export async function takeModelThumbnail(viewer: ModelViewerElement): Promise<Blob> {
   assertOnPage(viewer);
-  const { autoRotate } = viewer;
   const viewerClass = viewer.constructor as typeof ModelViewerElement;
   // A model that loads slowly is already turning when it appears.
   viewer.autoRotate = false;
+  // Not `cameraControls`: switching that off during a drag leaves the 3D model stuck for every later one.
+  viewer.inputSensitivity = 0;
+  viewer.disableTap = true;
+  // The User may have moved the camera already.
+  for (const property of ['cameraOrbit', 'cameraTarget', 'fieldOfView']) viewer.requestUpdate(property);
+  viewer.jumpCameraToGoal();
   // `toBlob` cuts out the wrong part of the canvas while `<model-viewer>` draws at a reduced resolution.
   viewerClass.minimumRenderScale = 1;
   takesInProgress++;
@@ -43,7 +49,10 @@ export async function takeModelThumbnail(viewer: ModelViewerElement): Promise<Bl
   } finally {
     takesInProgress--;
     if (takesInProgress === 0) viewerClass.minimumRenderScale = DEFAULT_MINIMUM_RENDER_SCALE;
-    viewer.autoRotate = autoRotate;
+    // What `ModelViewer` sets, not what was read before: a second call for the same viewer would read the held values.
+    viewer.inputSensitivity = 1;
+    viewer.disableTap = false;
+    viewer.autoRotate = true;
   }
 }
 

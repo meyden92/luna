@@ -102,7 +102,7 @@ Import `test` from `fixtures/test.ts`, not from `@playwright/test`. It provides:
 | Fixture | What it is |
 | --- | --- |
 | `adminPage`, `adminRequest` | Page / API context signed in as the bootstrap admin |
-| `galleryPage`, `galleryRequest` | The gallery user |
+| `galleryPage`, `galleryRequest` | The gallery user. The page's Thumbnails of 3D models are not sent, because opening one in the Preview would store it |
 | `workerPage`, `workerRequest` | This worker's own user (`testInfo.parallelIndex`) |
 | `quotaPage`, `quotaRequest` | The quota user |
 | `emptyPage`, `emptyRequest` | The empty user |
@@ -142,7 +142,7 @@ Import `test` from `fixtures/test.ts`, not from `@playwright/test`. It provides:
   the Model's newest history entry.
 - `utils/preview.ts` helps with the Preview overlay: `previewOf(page, title)` (its dialog is named by the file), `previewCounter` ("N / total") and `galleryFileIds(db)` (title -> id of the gallery user's files, to open `/dashboard?file=<id>`).
 - `utils/media.ts` checks media as a user's player would: `decodeMedia(page, bytes, mimeType)` plays bytes in the page and returns `{ duration, width, height }` (rejects if undecodable), and `recordClipWithSound(page, seconds)` records an MP4 with a video and an audio track in Chromium (`clip.mp4` has no audio).
-- `utils/model-viewer.ts` checks 3D models: `expectModelLoaded(page)` waits until the viewer reports the 3D model loaded and the spinner is gone, `expectModelTurns(page)` drags across it, `expectTurnedBy(page, act)` checks that any other action turns it, and `MODEL_FAILURES` lists the ways one cannot be shown (corrupt, refused cross-origin, no WebGL), each with an `apply(page)` to call before opening the file. `trackWebGl(page)` before opening and `loseWebGl(page, { restore })` after act out a GPU reset.
+- `utils/model-viewer.ts` checks 3D models: `expectModelLoaded(page)` waits until the viewer reports the 3D model loaded, the spinner is gone and a missing Thumbnail has been taken, `expectModelTurns(page)` drags across it, `expectTurnedBy(page, act)` checks that any other action turns it, and `MODEL_FAILURES` lists the ways one cannot be shown (corrupt, refused cross-origin, no WebGL), each with an `apply(page)` to call before opening the file. `trackWebGl(page)` before opening and `loseWebGl(page, { restore })` after act out a GPU reset.
 - `utils/model-thumbnails.ts` helps with the Thumbnails of 3D models, which only a browser can take: `uploadThroughSheet(page, parts, { private })`
   uploads through the Upload sheet (`glbPart(name, bytes?)` makes a part, `cubeVariant(node, endAt?)` other cubes), `expectCardPicture(page, title)`
   waits for the picture on a card, and `sendThumbnail(request, url, fileId, picture)` calls the server function at `thumbnailFnUrl(page, title)` directly.

@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { Activity, BarChart3, Database, RefreshCcw, Upload } from 'lucide-react';
+import { Activity, BarChart3, Database, RefreshCcw } from 'lucide-react';
 import EnhancedTaskList from '@/components/admin/tasks/EnhancedTaskList';
 import TaskMonitoringDashboard from '@/components/admin/tasks/TaskMonitoringDashboard';
 import LinkTile from '@/components/ui/link-tile';
@@ -25,12 +25,6 @@ function AdminTasksPage() {
             title="Sync Files"
             description="Synchronize files with storage"
             icon={RefreshCcw}
-          />
-          <LinkTile
-            href="/admin/tasks/test-upload"
-            title="Test Upload"
-            description="Test file upload functionality"
-            icon={Upload}
           />
           <LinkTile
             href="/admin/tasks/deleted-files"

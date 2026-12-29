@@ -231,14 +231,15 @@ function FilesPage() {
   const { mutate: restoreName } = useMutation({
     mutationFn: (id: string) => restoreOriginalName({ data: { id } }),
     onMutate: (id) => {
+      // A refetch that overlaps the restore, such as the catch-up when the event stream opens, brings the old name
+      // back. One already running is cancelled here; one that starts later is corrected by the refetch in onSettled.
+      void queryClient.cancelQueries({ queryKey: queryKeys.gallery.all });
       patchGalleryFiles(queryClient, (file) =>
         file.id === id && file.originalName ? { ...file, title: file.originalName, originalName: null } : file,
       );
     },
-    onError: (error) => {
-      toast.error(error.message);
-      void queryClient.invalidateQueries({ queryKey: queryKeys.gallery.all });
-    },
+    onError: (error) => toast.error(error.message),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.gallery.all }),
   });
 
   const directUrlFor = React.useCallback((file: GalleryFile) => getCDNImage(`/${ownerId}/${file.url}`), [ownerId]);

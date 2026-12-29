@@ -21,6 +21,7 @@ declare const styles: {
   readonly "metaSection": string;
   readonly "metaTopRow": string;
   readonly "metaValue": string;
+  readonly "model": string;
   readonly "noPreview": string;
   readonly "ownerAvatar": string;
   readonly "page": string;

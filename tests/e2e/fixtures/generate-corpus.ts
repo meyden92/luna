@@ -19,6 +19,7 @@ import exifr from 'exifr';
 import { gzipSync, zipSync } from 'fflate';
 import { PDFDocument } from 'pdf-lib';
 import sharp from 'sharp';
+import { packGlb } from '../stack/fal-fake/glb';
 import { GPS_LATITUDE, GPS_LONGITUDE, PDF_AUTHOR, PDF_CREATOR } from './corpus-metadata';
 
 const dir = join(import.meta.dirname, 'files');
@@ -139,6 +140,103 @@ write(
 
 // Gzip of the plain text file (application/gzip is on the allowlist).
 write('archive.gz', gzipSync(textOf('notes.txt'), { mtime }));
+
+// 3D model: a cube with a colour per face, so turning it shows.
+const CUBE_FACES: { normal: number[]; colour: number[]; corners: number[][] }[] = [
+  {
+    normal: [1, 0, 0],
+    colour: [1, 0.2, 0.2],
+    corners: [
+      [1, -1, 1],
+      [1, -1, -1],
+      [1, 1, -1],
+      [1, 1, 1],
+    ],
+  },
+  {
+    normal: [-1, 0, 0],
+    colour: [0.2, 1, 0.2],
+    corners: [
+      [-1, -1, -1],
+      [-1, -1, 1],
+      [-1, 1, 1],
+      [-1, 1, -1],
+    ],
+  },
+  {
+    normal: [0, 1, 0],
+    colour: [0.2, 0.2, 1],
+    corners: [
+      [-1, 1, 1],
+      [1, 1, 1],
+      [1, 1, -1],
+      [-1, 1, -1],
+    ],
+  },
+  {
+    normal: [0, -1, 0],
+    colour: [1, 1, 0.2],
+    corners: [
+      [-1, -1, -1],
+      [1, -1, -1],
+      [1, -1, 1],
+      [-1, -1, 1],
+    ],
+  },
+  {
+    normal: [0, 0, 1],
+    colour: [0.2, 1, 1],
+    corners: [
+      [-1, -1, 1],
+      [1, -1, 1],
+      [1, 1, 1],
+      [-1, 1, 1],
+    ],
+  },
+  {
+    normal: [0, 0, -1],
+    colour: [1, 0.2, 1],
+    corners: [
+      [1, -1, -1],
+      [-1, -1, -1],
+      [-1, 1, -1],
+      [1, 1, -1],
+    ],
+  },
+];
+const cubeVertices = new Float32Array(CUBE_FACES.flatMap((face) => face.corners.flatMap((at) => [...at, ...face.normal, ...face.colour])));
+const cubeIndices = new Uint16Array(CUBE_FACES.flatMap((_, face) => [0, 1, 2, 0, 2, 3].map((corner) => face * 4 + corner)));
+const cubeBinary = new Uint8Array(cubeVertices.byteLength + cubeIndices.byteLength);
+cubeBinary.set(new Uint8Array(cubeVertices.buffer));
+cubeBinary.set(new Uint8Array(cubeIndices.buffer), cubeVertices.byteLength);
+const FLOAT = 5126;
+const UNSIGNED_SHORT = 5123;
+const vertexAttribute = { bufferView: 0, componentType: FLOAT, count: CUBE_FACES.length * 4, type: 'VEC3' };
+write(
+  'cube.glb',
+  packGlb(
+    {
+      asset: { version: '2.0' },
+      scene: 0,
+      scenes: [{ nodes: [0] }],
+      nodes: [{ mesh: 0 }],
+      meshes: [{ primitives: [{ attributes: { POSITION: 0, NORMAL: 1, COLOR_0: 2 }, indices: 3, material: 0 }] }],
+      materials: [{ pbrMetallicRoughness: { metallicFactor: 0 } }],
+      accessors: [
+        { ...vertexAttribute, min: [-1, -1, -1], max: [1, 1, 1] },
+        { ...vertexAttribute, byteOffset: 12 },
+        { ...vertexAttribute, byteOffset: 24 },
+        { bufferView: 1, componentType: UNSIGNED_SHORT, count: cubeIndices.length, type: 'SCALAR' },
+      ],
+      bufferViews: [
+        { buffer: 0, byteLength: cubeVertices.byteLength, byteStride: 36 },
+        { buffer: 0, byteOffset: cubeVertices.byteLength, byteLength: cubeIndices.byteLength },
+      ],
+      buffers: [{ byteLength: cubeBinary.byteLength }],
+    },
+    cubeBinary,
+  ),
+);
 
 // MP3: 115 silent MPEG-1 Layer III frames (128 kbps, 44.1 kHz, 417 bytes each), about 3 s.
 const frame = new Uint8Array(417);

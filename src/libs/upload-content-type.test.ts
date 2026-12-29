@@ -10,6 +10,8 @@ function transportStream(packets: number): Uint8Array {
 
 const typescriptSource = new TextEncoder().encode(`${'export const answer: number = 42;\n'.repeat(20)}`);
 
+const glb = Uint8Array.from([0x67, 0x6c, 0x54, 0x46, 2, 0, 0, 0, 12, 0, 0, 0]);
+
 describe('resolveUploadContentType', () => {
   test('keeps video/mp2t for a real MPEG transport stream', () => {
     expect(resolveUploadContentType('video/mp2t', 'clip.ts', transportStream(10))).toBe('video/mp2t');
@@ -35,5 +37,29 @@ describe('resolveUploadContentType', () => {
 
   test('leaves other content types untouched', () => {
     expect(resolveUploadContentType('image/png', 'a.png', typescriptSource)).toBe('image/png');
+  });
+
+  test('stores a GLB as a 3D model when the client declares it, no type or a generic one', () => {
+    for (const declared of ['model/gltf-binary', 'application/octet-stream', '']) {
+      expect(resolveUploadContentType(declared, 'cube.glb', glb)).toBe('model/gltf-binary');
+    }
+  });
+
+  test('recognises a GLB whatever its name', () => {
+    for (const fileName of ['CUBE.GLB', 'cube']) {
+      expect(resolveUploadContentType('application/octet-stream', fileName, glb)).toBe('model/gltf-binary');
+    }
+  });
+
+  test('a file that only claims to be a GLB falls back to octet-stream', () => {
+    expect(resolveUploadContentType('model/gltf-binary', 'fake.glb', typescriptSource)).toBe('application/octet-stream');
+  });
+
+  test('keeps any other declared type of a GLB', () => {
+    expect(resolveUploadContentType('text/plain', 'cube.glb', glb)).toBe('text/plain');
+  });
+
+  test('leaves a generic upload that is no GLB as it is', () => {
+    expect(resolveUploadContentType('application/octet-stream', 'cube.glb', typescriptSource)).toBe('application/octet-stream');
   });
 });

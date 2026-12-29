@@ -51,11 +51,18 @@
   }
 
   .model {
-    display: block;
+    display: grid;
+    overflow: hidden;
     width: 100%;
     height: 18rem;
     border-radius: var(--radius-md);
     background-color: var(--muted);
+    place-items: center;
+  }
+
+  .unavailable {
+    color: var(--muted-foreground);
+    font-size: var(--text-sm);
   }
 
   .expired {

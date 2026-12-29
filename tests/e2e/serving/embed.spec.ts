@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test';
 import { test } from '../fixtures/test';
+import { expectModelLoaded, expectModelTurns, MODEL_FAILURES } from '../utils/model-viewer';
 import { servedFile } from '../utils/served-files';
 
 // `/embed/<id>`: the standalone player an iframe shows. No sign-in; public files only.
@@ -33,6 +34,26 @@ test('a public audio file embeds with its player', async ({ page, gallery, db })
 
   await expect.poll(() => page.locator('audio').evaluate((element: HTMLAudioElement) => element.duration)).toBeCloseTo(3, 0);
 });
+
+test('a public 3D model embeds and can be turned', async ({ page, gallery, db }) => {
+  const cube = await servedFile(gallery, db, 'cube.glb', { private: false });
+  await page.goto(`/embed/${cube.id}`);
+
+  await expectModelLoaded(page);
+  await expectModelTurns(page);
+});
+
+for (const failure of MODEL_FAILURES) {
+  test(`${failure.name} ends in the notice`, async ({ page, gallery, db }) => {
+    const cube = await servedFile(gallery, db, 'cube.glb', { private: false });
+    await failure.apply(page);
+    await page.goto(`/embed/${cube.id}`);
+
+    await expect(page.getByText('This file has no in-browser preview.')).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('status', { name: 'Loading' })).toHaveCount(0);
+    await expect(page.locator('model-viewer')).toHaveCount(0);
+  });
+}
 
 test('a public file without a viewer says so', async ({ page, gallery, db }) => {
   const pdf = await servedFile(gallery, db, 'document.pdf', { private: false });

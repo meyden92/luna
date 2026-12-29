@@ -21,6 +21,19 @@ test("the gallery user's files are listed 50 to a page with the expected total",
   await expect(adminPage.getByText(`Showing 51-100 of ${gallery.files.length} files`)).toBeVisible();
 });
 
+test("a 3D model among a user's files is shown with its own icon", async ({ adminPage, db }) => {
+  const id = await userIdOf(db, fixtureUser('gallery').email);
+  await adminPage.goto(`/admin/users/${id}/files?type=model`);
+
+  const row = adminPage
+    .getByRole('row')
+    .filter({ hasText: /cube.*\.glb/ })
+    .first();
+  const dialog = adminPage.getByRole('dialog', { name: /cube.*\.glb/ });
+  await clickUntil(row.getByRole('button', { name: 'Preview file' }), dialog);
+  await expect(dialog.locator('svg.lucide-box')).toBeVisible();
+});
+
 test("an admin deletes one file of a user; it leaves that user's Files and the bucket", async ({
   adminPage,
   browser,

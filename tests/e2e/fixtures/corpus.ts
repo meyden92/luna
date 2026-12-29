@@ -186,6 +186,7 @@ const rawEntries: RawEntry[] = [
   { name: 'empty.txt', mimeType: 'text/plain', kind: 'file', size: 0, edgeCase: 'zero-byte', webUpload: 400 },
   { name: 'Ünïcödé 🌙 holiday notes.txt', mimeType: 'text/plain', kind: 'file', size: 75, edgeCase: 'unicode-name', webUpload: 200 },
   { name: 'actually-a-png.txt', mimeType: 'text/plain', kind: 'file', size: 11160, edgeCase: 'mismatched-extension', webUpload: 200 },
+  { name: 'cube.glb', mimeType: 'model/gltf-binary', kind: 'file', size: 1684, webUpload: 200 },
   { name: 'module.wasm', mimeType: 'application/wasm', kind: 'file', size: 8, edgeCase: 'unsupported-type', webUpload: 415 },
 ];
 

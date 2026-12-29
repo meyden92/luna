@@ -1,5 +1,6 @@
 import type { JsonValue } from '@/db/schema/json';
 import { isRecord } from '@/libs/is-record';
+import { isModel3d } from '@/libs/model-3d';
 import type { MediaKind } from './types';
 
 /**
@@ -58,7 +59,7 @@ export function mediaKindOf(contentType: string): MediaKind | null {
   if (contentType.startsWith('image/')) return 'image';
   if (contentType.startsWith('video/')) return 'video';
   if (contentType.startsWith('audio/')) return 'audio';
-  if (contentType.startsWith('model/gltf')) return 'model3d';
+  if (isModel3d(contentType)) return 'model3d';
   return null;
 }
 

@@ -142,6 +142,7 @@ Import `test` from `fixtures/test.ts`, not from `@playwright/test`. It provides:
   the Model's newest history entry.
 - `utils/preview.ts` helps with the Preview overlay: `previewOf(page, title)` (its dialog is named by the file), `previewCounter` ("N / total") and `galleryFileIds(db)` (title -> id of the gallery user's files, to open `/dashboard?file=<id>`).
 - `utils/media.ts` checks media as a user's player would: `decodeMedia(page, bytes, mimeType)` plays bytes in the page and returns `{ duration, width, height }` (rejects if undecodable), and `recordClipWithSound(page, seconds)` records an MP4 with a video and an audio track in Chromium (`clip.mp4` has no audio).
+- `utils/model-viewer.ts` checks 3D models: `expectModelLoaded(page)` waits until the viewer reports the 3D model loaded and the spinner is gone, `expectModelTurns(page)` drags across it, and `MODEL_FAILURES` lists the ways one cannot be shown (corrupt, refused cross-origin, no WebGL), each with an `apply(page)` to call before opening the file.
 - `utils/served-files.ts` gives the serving specs (`serving/`) a seeded gallery file to read: `servedFile(gallery, db, corpusName, { private })` returns its `id`, `title`, corpus `entry` and the expected `bytes` (the first copy with that visibility; e.g. the public `tone.mp3` is `tone (2).mp3`). Read only, so those specs upload nothing.
 - `utils/form-shares.ts` seeds a form share for a fixture user: `seedFormShare(db, stack, owner, { title, fields, expiresAt?, maxViews? })`
   returns the share id for `/form/<id>`. It skips the builder dialog and writes the rows `createFormShare` would, encrypting sensitive values with `E2E_FORM_FIELD_ENCRYPTION_KEY` (the
@@ -263,5 +264,6 @@ user for the `/view`, `/embed`, `/bin/<id>` and `/form/<id>` pages.
 describes each one (type, Files-screen kind, size, dimensions, metadata, edge case, whether
 `/api/upload/web` accepts it) and throws on import if the folder and the table disagree.
 Look files up with `corpusFile`, `corpusByKind`, `corpusEdgeCase`, `corpusUploadable`.
+The 3D model, `cube.glb`, has a colour per face; its `kind` is `file`.
 `generate-corpus.ts` reproduces every non-image file; the images and `clip.mp4` are
 committed outputs of `prep-images.ts` and `make-video.swift`.

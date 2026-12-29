@@ -3,6 +3,7 @@ import { expect, type Page } from '@playwright/test';
 import { test } from '../fixtures/test';
 import { fixtureUser } from '../fixtures/users';
 import { clickUntil, untilHydrated } from '../utils/hydration';
+import { expectModelLoaded, expectModelTurns, MODEL_FAILURES } from '../utils/model-viewer';
 import { servedFile } from '../utils/served-files';
 import { submitLoginForm } from '../utils/sign-in';
 
@@ -102,13 +103,55 @@ test.describe('a public file', () => {
     expect(served.body.equals(publicTone.bytes)).toBe(true);
   });
 
+  test('a 3D model loads and can be turned', async ({ page, gallery, db }) => {
+    const cube = await servedFile(gallery, db, 'cube.glb', { private: false });
+    await page.goto(`/view/${cube.id}`);
+
+    await expect(page.getByText('04 · 3D MODEL', { exact: true })).toBeVisible();
+    await expectModelLoaded(page);
+    await expectModelTurns(page);
+  });
+
+  for (const failure of MODEL_FAILURES) {
+    test(`${failure.name} ends in the notice and the download`, async ({ page, gallery, db }) => {
+      const cube = await servedFile(gallery, db, 'cube.glb', { private: false });
+      await failure.apply(page);
+      await page.goto(`/view/${cube.id}`);
+
+      await expect(page.getByText('This file has no in-browser preview. Use the download button to open it.')).toBeVisible({
+        timeout: 30_000,
+      });
+      await expect(page.getByRole('status', { name: 'Loading' })).toHaveCount(0);
+      await expect(page.locator('model-viewer')).toHaveCount(0);
+      await expect(page.getByRole('link', { name: 'Download original' })).toBeVisible();
+    });
+  }
+
+  test('only a 3D model makes the page request the 3D viewer', async ({ page, gallery, db }) => {
+    const cube = await servedFile(gallery, db, 'cube.glb', { private: false });
+    const image = await servedFile(gallery, db, 'forest-path.jpg', { private: false });
+    const viewerRequests: string[] = [];
+    page.on('request', (request) => {
+      if (/\/ModelViewer-[^/]*\.js/.test(request.url())) viewerRequests.push(request.url());
+    });
+
+    await page.goto(`/view/${image.id}`);
+    await untilHydrated(page.getByRole('button', { name: 'Embed' }));
+    await page.waitForLoadState('networkidle');
+    expect(viewerRequests).toEqual([]);
+
+    await page.goto(`/view/${cube.id}`);
+    await expectModelLoaded(page);
+    expect(viewerRequests).not.toEqual([]);
+  });
+
   for (const name of ['document.pdf', 'notes.txt', 'Ünïcödé 🌙 holiday notes.txt']) {
     test(`${name} has no in-browser preview, only its download`, async ({ page, gallery, db }) => {
       const other = await servedFile(gallery, db, name, { private: false });
       await page.goto(`/view/${other.id}`);
 
       await expect(page.getByRole('heading', { level: 1, name: other.title })).toBeVisible();
-      await expect(page.getByText('04 · FILE', { exact: true })).toBeVisible();
+      await expect(page.getByText('05 · FILE', { exact: true })).toBeVisible();
       await expect(page.getByText('This file has no in-browser preview. Use the download button to open it.')).toBeVisible();
       await expect(page.locator('video, audio, iframe, object, embed, img[alt="Shared image"]')).toHaveCount(0);
       expect(await metaContent(page, 'property', 'og:title')).toBe(other.title);
@@ -232,6 +275,14 @@ test.describe('a private file', () => {
 
     await expect(galleryPage.getByText('PRIVATE LINK', { exact: true })).toBeVisible();
     await expect.poll(() => galleryPage.locator('audio').evaluate((element: HTMLAudioElement) => element.duration)).toBeCloseTo(3, 0);
+  });
+
+  test('a private 3D model loads for its owner', async ({ galleryPage, gallery, db }) => {
+    const cube = await servedFile(gallery, db, 'cube.glb', { private: true });
+    await galleryPage.goto(`/view/${cube.id}`);
+
+    await expect(galleryPage.getByText('PRIVATE LINK', { exact: true })).toBeVisible();
+    await expectModelLoaded(galleryPage);
   });
 });
 

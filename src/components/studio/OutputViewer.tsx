@@ -1,11 +1,8 @@
-import { ClientOnly } from '@tanstack/react-router';
-import { lazy, Suspense, useState } from 'react';
+import { useState } from 'react';
+import ModelContainer from '@/components/file-viewer/ModelContainer';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Spinner } from '@/components/ui/spinner';
 import type { OutputView } from '@/libs/studio/views';
 import styles from './OutputViewer.module.css';
-
-const ModelViewer = lazy(() => import('./ModelViewer'));
 
 /** An Output inline in the history: an image opening full size, a video or audio player, or a rotatable 3D model. */
 export function OutputViewer({ output }: { output: OutputView }) {
@@ -75,15 +72,13 @@ export function OutputViewer({ output }: { output: OutputView }) {
       );
     case 'model3d':
       return (
-        // The custom element needs the browser: never rendered on the server.
-        <ClientOnly fallback={<Spinner />}>
-          <Suspense fallback={<Spinner />}>
-            <ModelViewer
-              src={output.url}
-              label={label}
-            />
-          </Suspense>
-        </ClientOnly>
+        <div className={styles.model}>
+          <ModelContainer
+            src={output.url}
+            label={label}
+            fallback={<p className={styles.unavailable}>This 3D model can’t be shown</p>}
+          />
+        </div>
       );
   }
 }

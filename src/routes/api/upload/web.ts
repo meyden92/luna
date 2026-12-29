@@ -10,6 +10,7 @@ import { checkScopedRateLimit, retryAfterSeconds } from '@/libs/api/rate-limit';
 import { queueUploadAnalysis, uploadAssistantAllowed } from '@/libs/assistant/analysis';
 import { dispatchFlowTrigger } from '@/libs/flows/run-flow';
 import { inspectMetadata } from '@/libs/metadata-scrubber';
+import { GLB_CONTENT_TYPE } from '@/libs/model-3d';
 import { checkModerationGate, createModerationCase } from '@/libs/moderation/hash-gate';
 import { requireAuthenticatedUser } from '@/libs/rbac/guards';
 import { getS3, type ObjectLocation, objectPlacement } from '@/libs/S3Helper';
@@ -46,6 +47,7 @@ function isAllowedUploadContentType(contentType: string): boolean {
       'application/x-zip-compressed',
       'application/xml',
       'application/zip',
+      GLB_CONTENT_TYPE,
     ].includes(contentType)
   );
 }

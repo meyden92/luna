@@ -6,6 +6,7 @@ declare const styles: {
   readonly "media": string;
   readonly "model": string;
   readonly "thumbnail": string;
+  readonly "unavailable": string;
 };
 export = styles;
 

@@ -75,6 +75,8 @@ export const setFilePrivacy = createServerFn({ method: 'POST' })
 
 /** What a browser may send as the picture of a 3D model. */
 const MAX_MODEL_PICTURE_BYTES = 5 * 1024 * 1024;
+/** A viewer filling an 8K display; a flat picture of far more pixels fits into the bytes and takes long to decode. */
+const MAX_MODEL_PICTURE_PIXELS = 7680 * 4320;
 
 function readModelPicture(data: unknown): { fileId: string; image: File } {
   if (!(data instanceof FormData)) throw new Error('Expected FormData');
@@ -103,7 +105,10 @@ export const setModelThumbnail = createServerFn({ method: 'POST' })
 
     const { checkModerationGate } = await import('@/libs/moderation/hash-gate');
     const { storeThumbnail } = await import('@/libs/thumbnails');
+    const { default: sharp } = await import('sharp');
     const picture = new Uint8Array(await data.image.arrayBuffer());
+    const { width, height } = await sharp(picture).metadata();
+    if (width * height > MAX_MODEL_PICTURE_PIXELS) throw new Error('The picture has too many pixels');
     // Not the type the client declares: anything but an image type would skip the perceptual hash.
     const gate = await checkModerationGate(picture, 'image/webp');
     if (!gate.allowed) throw new Error('Thumbnail rejected by moderation policy');

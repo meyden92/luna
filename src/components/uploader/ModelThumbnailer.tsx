@@ -1,6 +1,6 @@
 import type { ModelViewerElement } from '@google/model-viewer';
 import { useQueryClient } from '@tanstack/react-query';
-import { type ComponentType, useEffect, useState } from 'react';
+import { type ComponentType, useEffect, useRef, useState } from 'react';
 import type { ModelViewerProps } from '@/components/file-viewer/ModelViewer';
 import { useCallbackRef } from '@/hooks/use-callback-ref';
 import { saveModelThumbnail, takeModelThumbnail } from '@/libs/model-thumbnail';
@@ -22,7 +22,11 @@ export function ModelThumbnailer({ fileId, file, onDone }: ModelThumbnailerProps
   const queryClient = useQueryClient();
   const [stage, setStage] = useState<{ Viewer: ComponentType<ModelViewerProps>; src: string } | null>(null);
 
+  // A viewer that was given up on can still finish loading.
+  const gaveUp = useRef(false);
   const giveUp = useCallbackRef((reason: unknown) => {
+    if (gaveUp.current) return;
+    gaveUp.current = true;
     console.error('Taking the Thumbnail of a 3D model failed', reason);
     onDone();
   });
@@ -58,6 +62,7 @@ export function ModelThumbnailer({ fileId, file, onDone }: ModelThumbnailerProps
   const handleLoad = async (viewer: ModelViewerElement) => {
     try {
       const picture = await takeModelThumbnail(viewer);
+      if (gaveUp.current) return;
       await saveModelThumbnail(queryClient, fileId, picture);
       onDone();
     } catch (error) {

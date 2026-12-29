@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { type APIRequestContext, expect, type Locator, type Page } from '@playwright/test';
+import { type APIRequestContext, expect, type Locator, type Page, type Request } from '@playwright/test';
 import { corpusFile } from '../fixtures/corpus';
 import { packGlb } from '../stack/fal-fake/glb';
 import { clickUntil } from './hydration';
@@ -59,13 +59,15 @@ export async function expectCardPicture(page: Page, title: string): Promise<Loca
   return picture;
 }
 
+/** Whether a request sends the Thumbnail of a 3D model: the one server function the Files screen calls with FormData. */
+export const isThumbnailCall = (request: Request): boolean =>
+  request.url().includes('/_serverFn/') && Boolean(request.headers()['content-type']?.startsWith('multipart/form-data'));
+
 /**
  * The address of the server function that takes a 3D model's Thumbnail, read off the call the page makes after an
  * upload. That call is dropped, so the uploaded file stays without a Thumbnail.
  */
 export async function thumbnailFnUrl(page: Page, title: string): Promise<string> {
-  const isThumbnailCall = (request: import('@playwright/test').Request) =>
-    request.url().includes('/_serverFn/') && Boolean(request.headers()['content-type']?.startsWith('multipart/form-data'));
   await page.route('**/_serverFn/**', (route) => (isThumbnailCall(route.request()) ? route.abort() : route.fallback()));
   const call = page.waitForRequest(isThumbnailCall, { timeout: THUMBNAILS_TIMEOUT_MS });
   await uploadThroughSheet(page, [glbPart(title)]);

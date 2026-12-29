@@ -5,7 +5,14 @@ import type { CorpusEntry } from '../fixtures/corpus';
 import { test } from '../fixtures/test';
 import { fileCards, scopeRow } from '../utils/files-screen';
 import { clickUntil } from '../utils/hydration';
-import { cubeVariant, expectCardPicture, glbPart, THUMBNAILS_TIMEOUT_MS, uploadThroughSheet } from '../utils/model-thumbnails';
+import {
+  cubeVariant,
+  expectCardPicture,
+  glbPart,
+  isThumbnailCall,
+  THUMBNAILS_TIMEOUT_MS,
+  uploadThroughSheet,
+} from '../utils/model-thumbnails';
 import { MODEL_FAILURES } from '../utils/model-viewer';
 import { cardOf, createFolderThroughSidebar, folderIdOf, uniquePrefix } from '../utils/own-files';
 import { previewOf } from '../utils/preview';
@@ -237,6 +244,62 @@ test.describe('Thumbnails of uploaded 3D models', () => {
     ).toBeVisible();
     await workerPage.goto('/settings/storage');
     await expect(workerPage.getByRole('row').filter({ hasText: models[0]!.name }).locator('img')).toBeVisible();
+  });
+
+  test('a 3D model that cannot be shown keeps its icon and does not hold up the next one', async ({ workerPage, corpus }) => {
+    const prefix = uniquePrefix('glb-broken');
+    const broken = glbPart(`${prefix} broken.glb`, readFileSync(corpus.file('cube.glb').path).subarray(0, 200));
+    const good = glbPart(`${prefix} good.glb`);
+
+    await uploadThroughSheet(workerPage, [broken, good]);
+    await search(workerPage, prefix, 2);
+
+    await expectCardPicture(workerPage, good.name);
+    await expect(cardOf(workerPage, broken.name).locator('svg.lucide-box')).toBeVisible();
+  });
+
+  test('a 3D model given up on after a minute gets no Thumbnail when it loads after all', async ({ workerPage }) => {
+    // The viewer reads the local file with `fetch`; the answer to the first one waits for `releaseModel`.
+    await workerPage.addInitScript(() => {
+      const original = window.fetch;
+      let held = false;
+      const holdFirst = async (input: RequestInfo | URL, init?: RequestInit) => {
+        const response = await original(input, init);
+        const url = input instanceof Request ? input.url : String(input);
+        if (url.startsWith('blob:') && !held) {
+          held = true;
+          await new Promise<void>((resolve) => Object.assign(window, { releaseModel: resolve }));
+        }
+        return response;
+      };
+      window.fetch = Object.assign(holdFirst, original);
+    });
+    await workerPage.clock.install();
+    const sent: string[] = [];
+    workerPage.on('request', (request) => {
+      if (isThumbnailCall(request)) sent.push(request.url());
+    });
+    const prefix = uniquePrefix('glb-late');
+    const late = glbPart(`${prefix} late.glb`);
+    const next = glbPart(`${prefix} next.glb`);
+
+    await uploadThroughSheet(workerPage, [late, next]);
+    await search(workerPage, prefix, 2);
+    await workerPage.waitForFunction(() => 'releaseModel' in window, undefined, { timeout: THUMBNAILS_TIMEOUT_MS });
+    const viewer = await workerPage.locator('model-viewer').elementHandle();
+    await workerPage.clock.fastForward(60_000);
+    await expectCardPicture(workerPage, next.name);
+    expect(sent).toHaveLength(1);
+
+    await viewer!.evaluate(async (element) => {
+      const loaded = new Promise((resolve) => element.addEventListener('load', resolve));
+      (window as unknown as { releaseModel: () => void }).releaseModel();
+      await loaded;
+    });
+    // Longer than taking and sending a picture needs.
+    await workerPage.waitForTimeout(3_000);
+    expect(sent).toHaveLength(1);
+    await expect(cardOf(workerPage, late.name).locator('svg.lucide-box')).toBeVisible();
   });
 
   test('without WebGL the upload succeeds, the icon stays and the 3D model is not requested as a picture', async ({ workerPage }) => {

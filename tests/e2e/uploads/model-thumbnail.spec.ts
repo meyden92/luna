@@ -65,6 +65,13 @@ test('only the owner sets a Thumbnail, only on a live 3D model, and only up to 5
   expect(await sendThumbnail(workerRequest, url, model!.id, padded(MAX_PICTURE_BYTES + 1)), 'too large').toMatchObject({
     error: expect.stringMatching(/picture is too large/),
   });
+  const vast = await sharp({ create: { width: 8000, height: 5000, channels: 3, background: 'red' } })
+    .png()
+    .toBuffer();
+  expect(vast.length).toBeLessThan(MAX_PICTURE_BYTES);
+  expect(await sendThumbnail(workerRequest, url, model!.id, vast), 'too many pixels').toMatchObject({
+    error: expect.stringMatching(/too many pixels/),
+  });
   expect(await sendThumbnail(workerRequest, url, model!.id, Buffer.from('no picture')), 'no picture').toMatchObject({
     error: expect.stringMatching(/unsupported image format/),
   });

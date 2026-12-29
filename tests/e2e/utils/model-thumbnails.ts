@@ -74,21 +74,21 @@ export async function thumbnailFnUrl(page: Page, title: string): Promise<string>
   return url;
 }
 
-/** Sends a picture as a file's Thumbnail, as the app does. `key` is the recorded one, or null when the call was refused or stored nothing. */
+/** Sends a picture as a file's Thumbnail, as the app does. `error` is the answer to a refused call; `key` is null when nothing was stored. */
 export async function sendThumbnail(
   request: APIRequestContext,
   url: string,
   fileId: string,
   picture: Buffer,
   mimeType = 'image/webp',
-): Promise<{ refused: boolean; key: string | null }> {
+): Promise<{ error: string | null; key: string | null }> {
   const response = await request.post(url, {
     headers: { 'x-tsr-serverFn': 'true', origin: new URL(url).origin },
     multipart: { fileId, image: { name: 'blob', mimeType, buffer: picture } },
   });
   const body = await response.text();
   return {
-    refused: !response.ok() || body.includes('$TSR/Error'),
+    error: !response.ok() || body.includes('$TSR/Error') ? body : null,
     key: /"([^"]*thumbnail[^"]*\.webp)"/.exec(body)?.[1] ?? null,
   };
 }

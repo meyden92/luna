@@ -192,11 +192,17 @@ test('a denylisted picture is refused as the Thumbnail of a 3D model, whatever t
   const wholeRow = async () => (await db.select().from(file).where(eq(file.id, model!.id)))[0];
   const before = await wholeRow();
 
-  for (const declared of ['image/webp', 'application/octet-stream']) {
-    expect(await sendThumbnail(workerRequest, url, model!.id, stripes, declared), declared).toEqual({ refused: true, key: null });
+  for (const declared of ['image/webp', 'text/plain']) {
+    expect(await sendThumbnail(workerRequest, url, model!.id, stripes, declared), declared).toEqual({
+      error: expect.stringContaining('rejected by moderation policy'),
+      key: null,
+    });
   }
   expect(await wholeRow()).toEqual(before);
   expect(before).toMatchObject({ moderationStatus: 'clear', thumbnailKey: null });
+
+  // The same call with a picture that is not on the denylist goes through.
+  expect(await sendThumbnail(workerRequest, url, model!.id, await noisePng())).toEqual({ error: null, key: expect.any(String) });
 
   await adminPage.goto('/admin/moderation');
   await expect(adminPage.getByRole('cell', { name: pattern, exact: true })).toBeVisible();

@@ -56,14 +56,26 @@ test('only the owner sets a Thumbnail, only on a live 3D model, and only up to 5
   const padded = (size: number) => Buffer.concat([picture, Buffer.alloc(size - picture.length)]);
   const before = await storedRow(db, model!.id);
 
-  expect(await sendThumbnail(request, url, model!.id, picture), 'signed out').toMatchObject({ refused: true });
-  expect(await sendThumbnail(emptyRequest, url, model!.id, picture), 'another User').toMatchObject({ refused: true });
-  expect(await sendThumbnail(workerRequest, url, model!.id, padded(MAX_PICTURE_BYTES + 1)), 'too large').toMatchObject({ refused: true });
-  expect(await sendThumbnail(workerRequest, url, model!.id, Buffer.from('no picture')), 'no picture').toMatchObject({ refused: true });
-  expect(await sendThumbnail(workerRequest, url, document!.id, picture), 'no 3D model').toMatchObject({ refused: true });
+  expect(await sendThumbnail(request, url, model!.id, picture), 'signed out').toMatchObject({
+    error: expect.stringMatching(/Unauthorized/),
+  });
+  expect(await sendThumbnail(emptyRequest, url, model!.id, picture), 'another User').toMatchObject({
+    error: expect.stringMatching(/Not authorized to set/),
+  });
+  expect(await sendThumbnail(workerRequest, url, model!.id, padded(MAX_PICTURE_BYTES + 1)), 'too large').toMatchObject({
+    error: expect.stringMatching(/picture is too large/),
+  });
+  expect(await sendThumbnail(workerRequest, url, model!.id, Buffer.from('no picture')), 'no picture').toMatchObject({
+    error: expect.stringMatching(/unsupported image format/),
+  });
+  expect(await sendThumbnail(workerRequest, url, document!.id, picture), 'no 3D model').toMatchObject({
+    error: expect.stringMatching(/Not authorized to set/),
+  });
   for (const state of [{ moderationStatus: 'quarantined' }, { isDeleted: true }]) {
     await db.update(file).set(state).where(eq(file.id, model!.id));
-    expect(await sendThumbnail(workerRequest, url, model!.id, picture), JSON.stringify(state)).toMatchObject({ refused: true });
+    expect(await sendThumbnail(workerRequest, url, model!.id, picture), JSON.stringify(state)).toMatchObject({
+      error: expect.stringMatching(/Not authorized to set/),
+    });
     await db.update(file).set({ moderationStatus: 'clear', isDeleted: false }).where(eq(file.id, model!.id));
   }
   expect(await storedRow(db, model!.id)).toEqual(before);
@@ -71,7 +83,7 @@ test('only the owner sets a Thumbnail, only on a live 3D model, and only up to 5
   expect(await thumbnailObjects(bucket, model!.id)).toEqual([]);
 
   const accepted = await sendThumbnail(workerRequest, url, model!.id, padded(MAX_PICTURE_BYTES));
-  expect(accepted.refused).toBe(false);
+  expect(accepted.error).toBeNull();
   expect((await storedRow(db, model!.id)).thumbnailKey).toBe(accepted.key);
 });
 
@@ -91,7 +103,7 @@ test('a Thumbnail is stored as WebP and an existing one is not replaced', async 
   // Two tabs that open the same 3D model at once.
   const red = await pictureOf('red');
   const [first, second] = await Promise.all([red, red].map((picture) => sendThumbnail(workerRequest, url, model!.id, picture)));
-  expect(first).toEqual({ refused: false, key: expect.any(String) });
+  expect(first).toEqual({ error: null, key: expect.any(String) });
   expect(second).toEqual(first);
   expect(await sendThumbnail(workerRequest, url, model!.id, await pictureOf('blue'))).toEqual(first);
 
@@ -134,7 +146,7 @@ for (const [change, values] of [
       return { sending };
     });
 
-    expect(await pending.sending).toEqual({ refused: false, key: null });
+    expect(await pending.sending).toEqual({ error: null, key: null });
     expect((await storedRow(db, model!.id)).thumbnailKey).toBeNull();
     expect(await thumbnailObjects(bucket, model!.id)).toEqual([]);
   });

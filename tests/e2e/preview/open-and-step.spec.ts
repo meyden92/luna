@@ -1,8 +1,10 @@
-import { expect } from '@playwright/test';
+import { type APIRequestContext, expect, type Page } from '@playwright/test';
+import { corpusFile } from '../fixtures/corpus';
 import { test } from '../fixtures/test';
 import { fileCards } from '../utils/files-screen';
 import { clickUntil } from '../utils/hydration';
-import { cardOf } from '../utils/own-files';
+import { expectModelLoaded, expectModelTurns } from '../utils/model-viewer';
+import { cardOf, openOwnFiles, uniquePrefix, uploadOwnFiles } from '../utils/own-files';
 import { galleryFileIds, previewCounter, previewOf } from '../utils/preview';
 
 // Opening the Preview and walking through the gallery user's files, newest first.
@@ -115,4 +117,189 @@ test('closing returns to the list where it was', async ({ galleryPage, gallery }
 
   await expect.poll(() => galleryPage.evaluate(() => window.scrollY)).toBeGreaterThan(scrollBefore * 0.9);
   await expect(cardOf(galleryPage, title)).toBeInViewport();
+});
+
+test.describe('a 3D model on the stage', () => {
+  /** Opens the Preview on a 3D model of the User's own, between a newer and an older file. */
+  async function openModelBetween(page: Page, request: APIRequestContext) {
+    const prefix = uniquePrefix('pv-3d');
+    const [older, model] = await uploadOwnFiles(request, prefix, [
+      corpusFile('notes.txt'),
+      corpusFile('cube.glb'),
+      corpusFile('data.json'),
+    ]);
+    await openOwnFiles(page, prefix, 3);
+    await clickUntil(cardOf(page, model!.title), previewOf(page, model!.title));
+    await expectModelLoaded(page);
+    return { older: previewOf(page, older!.title), model: previewOf(page, model!.title), card: cardOf(page, model!.title) };
+  }
+
+  /** The middle of the 3D model, and a point on the stage left of it, clear of the controls. */
+  async function pointsOnStage(page: Page) {
+    const box = (await page.locator('model-viewer').boundingBox())!;
+    return {
+      onModel: { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+      beside: { x: box.x - 20, y: box.y + box.height / 4 },
+    };
+  }
+
+  const fieldOfView = (page: Page) =>
+    page.locator('model-viewer').evaluate((viewer: HTMLElement & { getFieldOfView(): number }) => viewer.getFieldOfView());
+
+  /** Checks that `act` turns the 3D model. The camera also moves by itself, so only a move put down to the user counts. */
+  async function expectTurnedBy(page: Page, act: () => Promise<unknown>) {
+    const viewer = page.locator('model-viewer');
+    await viewer.evaluate((element) => {
+      delete element.dataset.turnedByUser;
+      element.addEventListener('camera-change', (event) => {
+        if ((event as CustomEvent<{ source: string }>).detail.source === 'user-interaction') element.dataset.turnedByUser = '';
+      });
+    });
+    await act();
+    await expect(viewer).toHaveAttribute('data-turned-by-user', '');
+  }
+  // `toBeFocused` looks inside the element's shadow root, so it never holds for the element itself.
+  const modelHasFocus = (page: Page) => page.evaluate(() => document.activeElement?.tagName === 'MODEL-VIEWER');
+
+  test('the wheel zooms the 3D model and steps beside it', async ({ workerPage, workerRequest }) => {
+    const { older, model } = await openModelBetween(workerPage, workerRequest);
+    const { onModel, beside } = await pointsOnStage(workerPage);
+    const before = await fieldOfView(workerPage);
+
+    await workerPage.mouse.move(onModel.x, onModel.y);
+    await workerPage.mouse.wheel(0, -300);
+    await expect.poll(() => fieldOfView(workerPage)).toBeLessThan(before - 1);
+    await expect(model).toBeVisible();
+
+    await workerPage.mouse.move(beside.x, beside.y);
+    await workerPage.mouse.wheel(0, 300);
+    await expect(older).toBeVisible();
+  });
+
+  test('arrow keys turn the 3D model while it has focus and step otherwise', async ({ workerPage, workerRequest }) => {
+    const { older, model } = await openModelBetween(workerPage, workerRequest);
+    const { onModel } = await pointsOnStage(workerPage);
+
+    await workerPage.mouse.click(onModel.x, onModel.y);
+    await expectTurnedBy(workerPage, () => workerPage.keyboard.press('ArrowRight'));
+    await expect(model).toBeVisible();
+
+    // The Preview's other keys work from the 3D model too.
+    await workerPage.keyboard.press('x');
+    const select = model.getByRole('button', { name: 'Select file' });
+    await expect(select).toHaveAttribute('aria-pressed', 'true');
+
+    await select.click();
+    await workerPage.keyboard.press('ArrowRight');
+    await expect(older).toBeVisible();
+  });
+
+  test('Escape closes with and without focus on the 3D model', async ({ workerPage, workerRequest }) => {
+    const { model, card } = await openModelBetween(workerPage, workerRequest);
+    await workerPage.keyboard.press('Escape');
+    await expect(model).toBeHidden();
+
+    await card.click();
+    await expectModelLoaded(workerPage);
+    // The locator waits for the opening animation, which takes clicks away from the page.
+    await workerPage.locator('model-viewer').click();
+    await expect.poll(() => modelHasFocus(workerPage)).toBe(true);
+    await workerPage.keyboard.press('Escape');
+    await expect(model).toBeHidden();
+  });
+
+  test('a click or a drag on the 3D model keeps the Preview open, a click beside it closes', async ({ workerPage, workerRequest }) => {
+    const { model } = await openModelBetween(workerPage, workerRequest);
+    const { onModel, beside } = await pointsOnStage(workerPage);
+
+    await workerPage.mouse.click(onModel.x, onModel.y);
+    await expectModelTurns(workerPage);
+    // Let go beside the model.
+    await workerPage.mouse.move(onModel.x, onModel.y);
+    await workerPage.mouse.down();
+    await workerPage.mouse.move(beside.x, beside.y, { steps: 5 });
+    await workerPage.mouse.up();
+    await expect(model).toBeVisible();
+
+    await workerPage.mouse.click(beside.x, beside.y);
+    await expect(model).toBeHidden();
+  });
+
+  test('Tab stays in the Preview from the 3D model', async ({ workerPage, workerRequest }) => {
+    const { model } = await openModelBetween(workerPage, workerRequest);
+    const { onModel } = await pointsOnStage(workerPage);
+
+    await workerPage.mouse.click(onModel.x, onModel.y);
+    await expect.poll(() => modelHasFocus(workerPage)).toBe(true);
+    await workerPage.keyboard.press('Shift+Tab');
+    await expect.poll(() => modelHasFocus(workerPage)).toBe(false);
+    expect(await model.evaluate((dialog) => dialog.contains(document.activeElement))).toBe(true);
+  });
+
+  test('stepping on or closing while a 3D model loads shows the right file and no error', async ({ workerPage, workerRequest }) => {
+    const errors: string[] = [];
+    workerPage.on('pageerror', (error) => errors.push(error.message));
+    const prefix = uniquePrefix('pv-3d-loading');
+    const cube = corpusFile('cube.glb');
+    const titles = ['first', 'second'].map((name) => `${prefix} ${name}.glb`);
+    for (const title of titles) await uploadOwnFiles(workerRequest, prefix, [cube], { titleFor: () => title });
+    const [older, newer] = titles.map((title) => previewOf(workerPage, title));
+
+    // The first request for a 3D model hangs until released; later ones answer.
+    const held: (() => Promise<void>)[] = [];
+    let hold = true;
+    await workerPage.route(/\.glb/, async (route) => {
+      if (hold) held.push(() => route.continue().catch(() => undefined));
+      else await route.continue();
+    });
+    const releaseHeld = () => Promise.all(held.splice(0).map((release) => release()));
+
+    await openOwnFiles(workerPage, prefix, 2);
+    await clickUntil(cardOf(workerPage, titles[1]!), newer!);
+    await expect.poll(() => held.length, { timeout: 30_000 }).toBeGreaterThan(0);
+    hold = false;
+    await workerPage.keyboard.press('ArrowRight');
+    await expect(older!).toBeVisible();
+    await releaseHeld();
+    await expectModelLoaded(workerPage);
+    await expect(workerPage.locator('model-viewer')).toHaveJSProperty('alt', titles[0]!);
+
+    hold = true;
+    await workerPage.keyboard.press('ArrowLeft');
+    await expect(newer!).toBeVisible();
+    await expect(workerPage.locator('model-viewer')).toHaveJSProperty('alt', titles[1]!);
+    await workerPage.keyboard.press('Escape');
+    await expect(newer!).toBeHidden();
+    await releaseHeld();
+    await expect(cardOf(workerPage, titles[1]!)).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test.describe('by touch', () => {
+    test.use({ hasTouch: true });
+
+    /** One finger moving 200 px to the left. Playwright's touchscreen only taps. */
+    async function swipeLeft(page: Page, from: { x: number; y: number }) {
+      const cdp = await page.context().newCDPSession(page);
+      const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', touchPoints: { x: number; y: number }[]) =>
+        cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+      await touch('touchStart', [from]);
+      for (let moved = 20; moved <= 200; moved += 20) await touch('touchMove', [{ x: from.x - moved, y: from.y }]);
+      await touch('touchEnd', []);
+      await cdp.detach();
+    }
+
+    test('a swipe turns the 3D model and steps beside it', async ({ workerPage, workerRequest }) => {
+      const { older, model } = await openModelBetween(workerPage, workerRequest);
+      const { onModel } = await pointsOnStage(workerPage);
+
+      await expectTurnedBy(workerPage, () => swipeLeft(workerPage, onModel));
+      await expect(model).toBeVisible();
+
+      // The strip of stage above the 3D model.
+      const box = (await workerPage.locator('model-viewer').boundingBox())!;
+      await swipeLeft(workerPage, { x: onModel.x, y: box.y / 2 });
+      await expect(older).toBeVisible();
+    });
+  });
 });

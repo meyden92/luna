@@ -8,7 +8,10 @@ import { test } from '../fixtures/test';
 import { fixtureUserId, workerRole } from '../fixtures/users';
 import { MEDIA } from '../stack/fal-fake/catalog';
 import { falRequestContaining, falRequests, falUploads, releaseFalRequest } from '../utils/fal-fake';
-import { openOwnFiles, uniquePrefix, uploadOwnFiles } from '../utils/own-files';
+import { clickUntil } from '../utils/hydration';
+import { expectModelLoaded } from '../utils/model-viewer';
+import { cardOf, openOwnFiles, uniquePrefix, uploadOwnFiles } from '../utils/own-files';
+import { previewOf } from '../utils/preview';
 import { historyEntry, openStudio, type SeededModel, seedStudioModel } from '../utils/studio';
 
 // The Studio screen as a User sees it, against the fake fal service. Each test
@@ -228,7 +231,13 @@ test('audio plays inline', async ({ workerPage, db, stack }) => {
   await expect(historyEntry(workerPage, audio).locator('audio')).toHaveAttribute('src', /.+/);
 });
 
-test('a 3D model made from a picked file renders inline', async ({ workerPage, workerRequest, db, stack, corpus }) => {
+test('a 3D model made from a picked file renders inline, and in the Preview once saved to Files', async ({
+  workerPage,
+  workerRequest,
+  db,
+  stack,
+  corpus,
+}) => {
   const mesh = await seedStudioModel(db, stack, { label: 'Meshes', endpointId: 'fake/3d', icon: 'Box' });
   const prefix = uniquePrefix('studio-input');
   const [picked] = await uploadOwnFiles(workerRequest, prefix, [corpus.file('icon-small.png')]);
@@ -242,7 +251,15 @@ test('a 3D model made from a picked file renders inline', async ({ workerPage, w
   await workerPage.getByRole('button', { name: 'Generate' }).click();
   await expectDone(workerPage, mesh);
   // The viewer follows "Done": its script (three.js, 1 MB) loads on demand, then WebGL starts up without a GPU.
-  await expect(historyEntry(workerPage, mesh).locator('model-viewer')).toBeVisible({ timeout: FINISH_TIMEOUT_MS });
+  const entry = historyEntry(workerPage, mesh);
+  await expect(entry.locator('model-viewer')).toBeVisible({ timeout: FINISH_TIMEOUT_MS });
+
+  await entry.getByRole('button', { name: 'Save to Files' }).click();
+  await expect(entry.getByRole('link', { name: 'Saved to Files' })).toBeVisible();
+  await openOwnFiles(workerPage, mesh.name, 1);
+  const title = `${mesh.name} 1.glb`;
+  await clickUntil(cardOf(workerPage, title), previewOf(workerPage, title));
+  await expectModelLoaded(workerPage);
 });
 
 test('a [slow] Generation is cancelled, and the active limit is refused inline', async ({ workerPage, db, stack }, testInfo) => {

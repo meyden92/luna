@@ -3,6 +3,7 @@ declare const styles: {
   readonly "counter": string;
   readonly "fallback": string;
   readonly "image": string;
+  readonly "model": string;
   readonly "nav": string;
   readonly "placeholder": string;
   readonly "preview-in": string;

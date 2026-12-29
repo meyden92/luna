@@ -2,6 +2,8 @@ import { Check, ChevronLeft, ChevronRight, File, Loader2 } from 'lucide-react';
 import type React from 'react';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import ModelContainer from '@/components/file-viewer/ModelContainer';
+import { isModel3d } from '@/libs/model-3d';
 import { getFileIcon } from '@/libs/utils';
 import styles from './Preview.module.css';
 import { PreviewPanel } from './PreviewPanel';
@@ -54,9 +56,17 @@ function isTypingTarget(target: EventTarget | null): boolean {
   );
 }
 
+/** Whether an event or the focus is on the 3D model on the stage, whose viewer has its own wheel and arrow keys. */
+function isOnModel(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement && target.closest('model-viewer') !== null;
+}
+
 /** A touch that starts on a control belongs to the control, not the swipe. */
 function isInteractiveTouchTarget(target: EventTarget | null): boolean {
-  return target instanceof HTMLElement && Boolean(target.closest('button, a, input, textarea, select, video, audio, [role="button"]'));
+  return (
+    target instanceof HTMLElement &&
+    Boolean(target.closest('button, a, input, textarea, select, video, audio, model-viewer, [role="button"]'))
+  );
 }
 
 /**
@@ -131,6 +141,7 @@ export function Preview({
     const isImage = isPreviewImage(file.mimeType);
     const handleKeyDown = (event: KeyboardEvent) => {
       if (isTypingTarget(event.target)) return;
+      if (event.key.startsWith('Arrow') && isOnModel(event.target)) return;
 
       if (event.key === 'Escape') {
         event.preventDefault();
@@ -164,13 +175,14 @@ export function Preview({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [file, previous, next, onClose, onNavigate, onDelete, onToggleSelect]);
 
-  // The wheel over the stage steps through files; the strip and panel scroll natively.
+  // The wheel over the stage steps through files, except on a 3D model, which it zooms; the strip and panel scroll natively.
   useEffect(() => {
     if (!isOpen) return;
     let lastWheelTime = 0;
 
     const handleWheel = (event: WheelEvent) => {
       if (event.ctrlKey || !(event.target instanceof Node) || !stageRef.current?.contains(event.target)) return;
+      if (isOnModel(event.target)) return;
       const now = Date.now();
       if (now - lastWheelTime < WHEEL_THROTTLE_MS) return;
       const target = event.deltaY > 0 ? next : event.deltaY < 0 ? previous : undefined;
@@ -223,7 +235,8 @@ export function Preview({
         event.preventDefault();
         return;
       }
-      if (event.shiftKey && document.activeElement === first) {
+      // The 3D model comes before `first`, but its focusable part is inside a shadow root the query cannot see.
+      if (event.shiftKey && (document.activeElement === first || isOnModel(document.activeElement))) {
         event.preventDefault();
         last.focus();
       } else if (!event.shiftKey && document.activeElement === last) {
@@ -248,6 +261,25 @@ export function Preview({
   const isSelected = selectedIds.has(file.id);
   // A click anywhere on the backdrop closes; a click on the file itself must not.
   const keepOpen = (event: React.MouseEvent) => event.stopPropagation();
+
+  const placeholder = (
+    <div
+      className={styles.placeholder}
+      onClick={keepOpen}
+    >
+      <PlaceholderIcon size={40} />
+      <span>{previewExtensionLabel(file)}</span>
+      {isAudio && (
+        <audio
+          key={file.id}
+          src={previewFileUrl(file)}
+          aria-label={file.name}
+          className={styles.audio}
+          controls
+        />
+      )}
+    </div>
+  );
 
   const handleTouchStart = (event: React.TouchEvent) => {
     const touch = event.touches[0];
@@ -332,23 +364,23 @@ export function Preview({
             playsInline
             onClick={keepOpen}
           />
-        ) : (
+        ) : isModel3d(file.mimeType) ? (
+          // The fallback is smaller than this box; a click next to it lands on the box itself and closes.
           <div
-            className={styles.placeholder}
-            onClick={keepOpen}
+            className={styles.model}
+            onClick={(event) => {
+              if (event.target !== event.currentTarget) keepOpen(event);
+            }}
           >
-            <PlaceholderIcon size={40} />
-            <span>{previewExtensionLabel(file)}</span>
-            {isAudio && (
-              <audio
-                key={file.id}
-                src={previewFileUrl(file)}
-                aria-label={file.name}
-                className={styles.audio}
-                controls
-              />
-            )}
+            <ModelContainer
+              key={file.id}
+              src={previewFileUrl(file)}
+              label={file.name}
+              fallback={placeholder}
+            />
           </div>
+        ) : (
+          placeholder
         )}
 
         {previous && (

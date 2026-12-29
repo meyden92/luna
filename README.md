@@ -134,9 +134,11 @@ Private and deleted files belong in a bucket of their own:
    stored before. It also runs every night, and picks up where it was interrupted.
 
 Without a private bucket, private files stay in the main one, and only the
-storage provider's per-object permissions (ACLs) keep them private. Some
-providers ignore those, Cloudflare R2 among them. Emptying the entry again makes
-the files in the private bucket unreachable.
+storage provider's per-object permissions (ACLs) keep them private. RustFS
+ignores those. Cloudflare R2 has none, so there private files are readable by
+their address, and files can be neither made private nor deleted until a private
+bucket is set. Emptying the entry again makes the files in the private bucket
+unreachable.
 
 `CDN_URL` is resolved on the server and handed to the browser as a snapshot
 injected into the document during SSR (see `src/libs/runtime-config.ts`).

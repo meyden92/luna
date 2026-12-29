@@ -1,9 +1,9 @@
-import { CopyObjectCommand, DeleteObjectCommand, DeleteObjectsCommand, HeadObjectCommand, PutObjectAclCommand } from '@aws-sdk/client-s3';
+import { CopyObjectCommand, DeleteObjectCommand, DeleteObjectsCommand, HeadObjectCommand } from '@aws-sdk/client-s3';
 import { listRenditionsOfFiles } from '@/db/queries/delivery';
 import { getStoredFile, setFileInPrivateBucket } from '@/db/queries/files';
 import { deleteFileRenditions } from '@/db/queries/tasks';
 import { withFileLock } from './file-lock';
-import { bucketName, fileS3Key, getS3, type ObjectLocation, objectPlacement } from './S3Helper';
+import { bucketName, fileS3Key, getS3, mainBucketObject, type ObjectLocation, objectPlacement, setObjectAcl } from './S3Helper';
 
 /** The columns that say where a file's objects are. */
 export type StoredFile = { id: string; ownerId: string; url: string; thumbnailKey: string | null; inPrivateBucket: boolean };
@@ -53,11 +53,8 @@ async function dropPublicRenditions(fileId: string): Promise<void> {
 }
 
 async function setAcl(keys: string[], isPrivate: boolean): Promise<void> {
-  const { Bucket, ACL } = objectPlacement(isPrivate);
   for (const Key of keys) {
-    await getS3()
-      .client.send(new PutObjectAclCommand({ Bucket, Key, ACL }))
-      .catch((error: unknown) => ignoreMissingThumbnail(error, Key, keys));
+    await setObjectAcl(mainBucketObject(Key), isPrivate).catch((error: unknown) => ignoreMissingThumbnail(error, Key, keys));
   }
 }
 

@@ -29,7 +29,7 @@ Chromium (`bun run test:e2e:install`). No `.env`, no dev database, no dev server
 2. Removes anything a crashed run left behind (Compose projects and images named `lunashare-e2e-<runner pid>-*` whose runner process is gone). Stacks of runs still in progress are left alone.
 3. Picks free ports and generates every secret fresh.
 4. Builds the production `Dockerfile` from the working tree, and the fake fal and Anthropic services (`stack/fal-fake/`, `stack/anthropic-fake/`). All three images are tagged with the run's Compose project name, so overlapping runs from separate worktrees each start their own build.
-5. Starts Postgres, RustFS and the fakes (`docker-compose.e2e.yml`), creates the bucket with an anonymous-read policy.
+5. Starts Postgres, RustFS and the fakes (`docker-compose.e2e.yml`), creates the main bucket with an anonymous-read policy and the private one without.
 6. Starts the app. Its entrypoint applies the migrations, as in a deployment.
 7. Bootstraps the admin the operator's way: a User row, then `auth:set-credentials` inside the app container.
 8. Runs Playwright with the stack described in `E2E_*` env vars (`stack-env.ts`).
@@ -109,8 +109,8 @@ Import `test` from `fixtures/test.ts`, not from `@playwright/test`. It provides:
 | `page`, `context`, `request` | Playwright's own, signed out |
 | `gallery` | The seeded dataset (`GalleryDataset`) |
 | `corpus` | The fixture files: `files`, and the lookups `file`, `byKind`, `edgeCase`, `uploadable` |
-| `bucket` | `{ client, name }`: an S3 client on the stack's RustFS |
-| `db` | Drizzle on the stack's Postgres. Reads, backdating `file.created_at`, seeding/backdating form shares (`utils/form-shares.ts`), seeding Generations (`admin/studio/templates.spec.ts`), seeding Studio Categories and Models (`utils/studio.ts`), and Templates (`admin/studio/schema-drift.spec.ts`) |
+| `bucket` | `{ client, name, privateName }`: an S3 client on the stack's RustFS, the main bucket and the one for private and deleted files |
+| `db` | Drizzle on the stack's Postgres. Reads, backdating `file.created_at`, where a file's objects are and its moderation state (`serving/private-storage.spec.ts`, `admin/storage-tasks.spec.ts`), seeding/backdating form shares (`utils/form-shares.ts`), seeding Generations (`admin/studio/templates.spec.ts`), seeding Studio Categories and Models (`utils/studio.ts`), and Templates (`admin/studio/schema-drift.spec.ts`) |
 | `stack` | The `E2E_*` values (base URL, CDN URL, admin credentials, …) |
 
 - A spec that changes a setting every other spec runs under (the Studio's default Budget, Settings → Storage, Limits, Vault or Assistant) goes into the `instance-wide`
@@ -149,7 +149,7 @@ Import `test` from `fixtures/test.ts`, not from `@playwright/test`. It provides:
   key the app container runs with). The public claim limit is per client address, which every context of one test shares, so a
   spec can exhaust it without affecting other tests.
 - `utils/uploads.ts` helps upload specs: `storedFile(db, bucket, title)` (the row plus the object's bytes; the bucket key is
-  `<ownerId>/<decoded url>`), `bucketKeysContaining`, `createToken`/`revokeToken`/`withToken` (Settings -> Upload tokens;
+  `<ownerId>/<decoded url>`), `bucketKeysContaining` (both buckets), `createToken`/`revokeToken`/`withToken` (Settings -> Upload tokens;
   the key is shown once), `openNewToken` (stops at the dialog that shows the key and offers the ShareX config), `sharexPost` (a ShareX POST with the Token in the header or the form), `setTokenOptions`
   (compress, convert to JPEG and quality have no UI: it replays the `updateTokenSettings` call the page makes; options apply to
   all of the user's Tokens), `declaredLengthPost` (declares a `Content-Length` without sending the body) and
@@ -232,9 +232,10 @@ for results generously (and raise the test timeout) instead of assuming a reques
 - The app reaches RustFS as `rustfs`, and the test browser maps that
   name to `127.0.0.1` (`--host-resolver-rules` in `playwright.config.ts`), because
   presigned URLs sign the host. Node-side code (`bucket`) uses `127.0.0.1` directly.
-- RustFS ignores per-object ACLs, so every object is readable at its raw bucket URL.
-  Assert privacy at the app's surfaces (`/view`, `/cdn`, `/api/d`, `/api/download`), never at the bucket.
-- The bucket allows cross-origin GETs (`createBucket` in `scripts/e2e/run.ts`), as production's CDN does: the beautifier draws
+- Storage has two buckets: every object in the main one is readable at its raw URL (RustFS ignores per-object ACLs), and
+  the private one, which holds private and deleted files, refuses anonymous reads. `serving/private-storage.spec.ts`
+  covers which file is where; other specs assert privacy at the app's surfaces (`/view`, `/cdn`, `/api/d`, `/api/download`).
+- Both buckets allow cross-origin GETs (`createBuckets` in `scripts/e2e/run.ts`), as production's CDN does: the beautifier draws
   bucket images on a canvas ("source image could not be loaded" without it) and the player's `<audio>` is a CORS request.
 - The stack sets the S3 connection, `CDN_URL`, the fal and Anthropic keys, the signing secrets and `TRUSTED_PROXY_HOPS` in the app's
   environment, which wins over the Vault, so Settings → Vault shows them as "From environment". `PROXY_ALLOWED_DOMAINS`

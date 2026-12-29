@@ -112,7 +112,7 @@ function SyncFilesPage() {
 
   const handleSelectAllS3Files = () => {
     if (!syncResult) return;
-    setSelectedS3Files(selectedS3Files.length === syncResult.s3OnlyFiles.length ? [] : syncResult.s3OnlyFiles.map((f) => f.key));
+    setSelectedS3Files(selectedS3Files.length === syncResult.s3OnlyFiles.length ? [] : syncResult.s3OnlyFiles.map((f) => f.id));
   };
   const handleSelectAllDbFiles = () => {
     if (!syncResult) return;
@@ -121,12 +121,23 @@ function SyncFilesPage() {
 
   const handleConfirmAction = () => {
     if (confirmDialog.type === 'deleteS3') {
-      deleteS3FilesAction({ fileKeys: selectedS3Files });
+      if (!syncResult) return;
+      deleteS3FilesAction({
+        files: syncResult.s3OnlyFiles
+          .filter((f) => selectedS3Files.includes(f.id))
+          .map(({ key, inPrivateBucket }) => ({ key, inPrivateBucket })),
+      });
     } else if (confirmDialog.type === 'insertS3') {
       if (!syncResult || !selectedUserId) return;
       const filesToInsert = syncResult.s3OnlyFiles
-        .filter((f) => selectedS3Files.includes(f.key))
-        .map((f) => ({ key: f.key, fileName: f.fileName, size: f.size, lastModified: new Date(f.lastModified) }));
+        .filter((f) => selectedS3Files.includes(f.id))
+        .map((f) => ({
+          key: f.key,
+          inPrivateBucket: f.inPrivateBucket,
+          fileName: f.fileName,
+          size: f.size,
+          lastModified: new Date(f.lastModified),
+        }));
       insertS3FilesAction({ files: filesToInsert, targetUserId: selectedUserId });
     } else if (confirmDialog.type === 'deleteDb') {
       deleteDbFilesAction({ fileIds: selectedDbFiles });
@@ -317,14 +328,14 @@ function SyncFilesPage() {
                       <div>
                         {syncResult.s3OnlyFiles.map((file) => (
                           <div
-                            key={file.key}
+                            key={file.id}
                             className={styles.fileRow}
                           >
                             <label className={styles.fileLabel}>
                               <input
                                 type="checkbox"
-                                checked={selectedS3Files.includes(file.key)}
-                                onChange={() => handleS3FileToggle(file.key)}
+                                checked={selectedS3Files.includes(file.id)}
+                                onChange={() => handleS3FileToggle(file.id)}
                                 className="margin-top-1"
                               />
                               <div className={styles.fileMain}>

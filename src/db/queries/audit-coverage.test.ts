@@ -335,6 +335,7 @@ describe.skipIf(!hasDatabase)('audited models: content', () => {
         contentType: 'image/png',
         privateUpload: false,
         quarantined: false,
+        inPrivateBucket: false,
         hashes: { sha256: hex(runId, 64), md5: hex(runId, 32), phash: null },
         scrubReport: { version: 2 },
         dimensions: { width: 12, height: 12 },
@@ -724,6 +725,7 @@ describe.skipIf(!hasDatabase)('unaudited models produce no audit rows', () => {
       width: 100,
       height: 100,
       private: false,
+      inPrivateBucket: false,
     });
     await M.delivery.touchRendition(rendition.id);
     await expectUnaudited('FileRendition', rendition.id);

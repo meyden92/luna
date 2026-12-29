@@ -59,6 +59,7 @@ export async function getDeliverableImage(id: string, handle: AuditHandle = db) 
       ownerId: file.ownerId,
       url: file.url,
       private: file.private,
+      inPrivateBucket: file.inPrivateBucket,
       size: file.size,
       moderationStatus: file.moderationStatus,
     })
@@ -84,6 +85,7 @@ export async function getDeliverableFile(id: string, handle: AuditHandle = db) {
       url: file.url,
       title: file.title,
       private: file.private,
+      inPrivateBucket: file.inPrivateBucket,
       size: file.size,
       contentType: file.contentType,
       moderationStatus: file.moderationStatus,
@@ -93,10 +95,39 @@ export async function getDeliverableFile(id: string, handle: AuditHandle = db) {
   return row;
 }
 
+/** A file in any state, deleted and quarantined included: who may see it is for the caller to decide. */
+export async function getFileForViewing(id: string, handle: AuditHandle = db) {
+  const [row] = await handle
+    .select({
+      ownerId: file.ownerId,
+      url: file.url,
+      thumbnailKey: file.thumbnailKey,
+      inPrivateBucket: file.inPrivateBucket,
+      isDeleted: file.isDeleted,
+      moderationStatus: file.moderationStatus,
+    })
+    .from(file)
+    .where(eq(file.id, id));
+  return row;
+}
+
 /** A cached rendition by its parameter hash. Unique index on `param_hash`. */
 export async function findRenditionByParamHash(paramHash: string, handle: AuditHandle = db) {
   const [row] = await handle.select().from(fileRendition).where(eq(fileRendition.paramHash, paramHash));
   return row;
+}
+
+export async function listRenditionsOfFiles(fileIds: string[], handle: AuditHandle = db) {
+  if (fileIds.length === 0) return [];
+  return handle
+    .select({
+      id: fileRendition.id,
+      sourceFileId: fileRendition.sourceFileId,
+      s3Key: fileRendition.s3Key,
+      inPrivateBucket: fileRendition.inPrivateBucket,
+    })
+    .from(fileRendition)
+    .where(inArray(fileRendition.sourceFileId, fileIds));
 }
 
 /**
@@ -119,6 +150,7 @@ export type NewRendition = {
   width: number | null;
   height: number | null;
   private: boolean;
+  inPrivateBucket: boolean;
 };
 
 /**
@@ -181,7 +213,7 @@ export async function getEmbeddableFile(id: string, handle: AuditHandle = db) {
  */
 export function listOwnedAudioFiles(ownerId: string, handle: AuditHandle = db) {
   return handle
-    .select({ id: file.id, title: file.title, url: file.url })
+    .select({ id: file.id, title: file.title, url: file.url, ownerId: file.ownerId, private: file.private })
     .from(file)
     .where(and(eq(file.ownerId, ownerId), inArray(sql`lower(${file.contentType})`, AUDIO_CONTENT_TYPES)));
 }

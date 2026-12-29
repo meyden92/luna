@@ -10,9 +10,10 @@ import { createLogger } from '@/libs/logger';
 import { inspectMetadata } from '@/libs/metadata-scrubber';
 import { checkModerationGate, createModerationCase } from '@/libs/moderation/hash-gate';
 import { getCdnUrl } from '@/libs/runtime-config';
-import { getS3 } from '@/libs/S3Helper';
+import { getS3, type ObjectLocation, objectPlacement } from '@/libs/S3Helper';
 import { trackWork } from '@/libs/shutdown';
 import { StorageQuotaExceededError, storageQuotaExceededPayload } from '@/libs/storage-quota';
+import { addThumbnail } from '@/libs/thumbnails';
 import { resolveUploadContentType } from '@/libs/upload-content-type';
 
 const log = createLogger('sharex');
@@ -36,10 +37,9 @@ function json(data: unknown, status = 200): Response {
   });
 }
 
-async function deleteUploadedObject(key: string): Promise<void> {
-  const { client, bucket } = getS3();
+async function deleteUploadedObject(object: ObjectLocation): Promise<void> {
   try {
-    await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+    await getS3().client.send(new DeleteObjectCommand({ ...object }));
   } catch {
     // Best-effort cleanup after a failed upload attempt.
   }
@@ -105,6 +105,7 @@ export async function storeSharexUpload(userId: string, settings: SharexUploadSe
 
   const folderId = settings.folderId ? await findOwnedActiveFolderId(settings.folderId, userId) : null;
 
+  const { inPrivateBucket, ...placement } = objectPlacement(!moderationGate.allowed);
   let dbResult: Awaited<ReturnType<typeof createUploadedFile>>;
   try {
     dbResult = await createUploadedFile(
@@ -118,6 +119,7 @@ export async function storeSharexUpload(userId: string, settings: SharexUploadSe
         folderId,
         privateUpload: false,
         quarantined: !moderationGate.allowed,
+        inPrivateBucket,
         hashes: moderationGate.hashes,
         scrubReport: scrubReport as unknown as JsonValue,
         dimensions: imageDimensions,
@@ -132,22 +134,20 @@ export async function storeSharexUpload(userId: string, settings: SharexUploadSe
   }
 
   const key = `${userId}/${fileName}`;
-  const { client, bucket } = getS3();
   const upload = new Upload({
-    client,
+    client: getS3().client,
     params: {
-      Bucket: bucket,
+      ...placement,
       Key: key,
       Body: uploadBuffer,
       ContentType: uploadContentType,
-      ACL: moderationGate.allowed ? 'public-read' : 'private',
       CacheControl: 'max-age=31536000',
     },
   });
   try {
     await upload.done();
   } catch (error) {
-    await Promise.all([releaseUploadedFile(dbResult.id, userId), deleteUploadedObject(key)]);
+    await Promise.all([releaseUploadedFile(dbResult.id, userId), deleteUploadedObject({ Bucket: placement.Bucket, Key: key })]);
     const message = error instanceof Error ? error.message : 'Upload failed';
     return json({ error: message, code: 'UPLOAD_FAILED' }, 500);
   }
@@ -162,6 +162,8 @@ export async function storeSharexUpload(userId: string, settings: SharexUploadSe
     return json({ error: 'Upload rejected by moderation policy', code: 'MODERATION_REJECTED' }, 403);
   }
 
+  await addThumbnail(dbResult, uploadBuffer);
+
   // ShareX has no way to ask for a private upload.
   const assistantAllowed = await uploadAssistantAllowed({ ownerId: userId, tokenAllows: settings.allowAssistant, privateAtUpload: false });
   void trackWork(
@@ -174,11 +176,12 @@ export async function storeSharexUpload(userId: string, settings: SharexUploadSe
   );
   void trackWork(queueUploadAnalysis({ fileId: dbResult.id, ownerId: userId, contentType: dbResult.contentType, assistantAllowed }));
 
+  const link = `${getCdnUrl()}/${userId}/${dbResult.url}`;
   return new Response(
     JSON.stringify({
       data: {
-        link: `${getCdnUrl()}/${userId}/${dbResult.url}`,
-        thumbnail: `${getCdnUrl()}/${userId}/${dbResult.url}`,
+        link,
+        thumbnail: link,
       },
     }),
     { status: 200, headers: { 'Content-Type': 'application/json' } },

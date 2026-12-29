@@ -4,11 +4,13 @@ import { Upload } from '@aws-sdk/lib-storage';
 import { getOwnedOutput } from '@/db/queries/generations';
 import { getPlatformSettings } from '@/db/queries/platform-settings';
 import { getStudioSettings } from '@/db/queries/studio';
+import { copySource } from '@/libs/file-storage';
 import { createLogger } from '@/libs/logger';
-import { getPrivateSignedUrl, getS3 } from '@/libs/S3Helper';
+import { getPrivateSignedUrl, getS3, mainBucketObject } from '@/libs/S3Helper';
 import { renderStoragePath } from '@/libs/storage-paths';
 import { UserFacingError } from '@/libs/user-facing-error';
 import type { TemplatePreview } from '@/schemas/studio-schema';
+import { outputLocation } from './output-location';
 import { mediaKindOf, outputExtension } from './outputs';
 import { templateReferenceKeys } from './template-config';
 import type { FieldConfig, FileRef } from './types';
@@ -84,7 +86,7 @@ export async function storeTemplatePreviews(
         new CopyObjectCommand({
           Bucket: bucket,
           Key: key,
-          CopySource: `${bucket}/${encodeURIComponent(owned.output.s3Key).replace(/%2F/g, '/')}`,
+          CopySource: copySource(await outputLocation(owned.output)),
           ContentType: owned.output.contentType,
           ACL: 'private',
         }),
@@ -156,5 +158,5 @@ export async function deleteTemplatePreviews(keys: string[]): Promise<void> {
 
 /** The previews with URLs signed for the editor. */
 export function signTemplatePreviews(keys: string[]): Promise<{ key: string; url: string }[]> {
-  return Promise.all(keys.map(async (key) => ({ key, url: await getPrivateSignedUrl(key, PREVIEW_URL_TTL_SECONDS) })));
+  return Promise.all(keys.map(async (key) => ({ key, url: await getPrivateSignedUrl(mainBucketObject(key), PREVIEW_URL_TTL_SECONDS) })));
 }

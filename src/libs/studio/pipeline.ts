@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { CopyObjectCommand, DeleteObjectsCommand, GetObjectCommand, HeadObjectCommand } from '@aws-sdk/client-s3';
+import { CopyObjectCommand, DeleteObjectCommand, DeleteObjectsCommand, GetObjectCommand, HeadObjectCommand } from '@aws-sdk/client-s3';
 import { Upload } from '@aws-sdk/lib-storage';
 import { getOwnedFile } from '@/db/queries/files';
 import {
@@ -38,14 +38,25 @@ import {
 import type { JsonValue } from '@/db/schema/json';
 import { throwIfAborted } from '@/libs/abort';
 import { FalError, type FalQueueStatus } from '@/libs/fal/client';
+import { copySource } from '@/libs/file-storage';
 import { createLogger } from '@/libs/logger';
-import { fileS3Key, getDownloadSignedUrl, getS3 } from '@/libs/S3Helper';
+import {
+  fileLocation,
+  fileS3Key,
+  getDownloadSignedUrl,
+  getS3,
+  mainBucketObject,
+  type ObjectLocation,
+  objectPlacement,
+} from '@/libs/S3Helper';
 import { renderStoragePath } from '@/libs/storage-paths';
+import { addThumbnail } from '@/libs/thumbnails';
 import { UserFacingError } from '@/libs/user-facing-error';
 import { assertStudioEnabled, falClient, isStudioEnabled, studioWebhookTarget } from './config';
 import { estimateCost } from './cost';
 import { hasStudioListeners, publishStudioEvent } from './events';
 import { reseedValues, reusableValues, uploadsExpireAt } from './history-actions';
+import { outputLocation } from './output-location';
 import { type ExtractedOutput, extractOutputs, mediaKindOf, outputExtension } from './outputs';
 import { buildRequestInput, isFileField, isFileRef, type RequestInput, RequestValidationError } from './request';
 import { templateReferenceKeys } from './template-config';
@@ -277,7 +288,7 @@ async function checkFileRef(
       if (tooLarge(owned.size)) return `the file is larger than ${maxMib} MB.`;
       return {
         contentType: owned.contentType,
-        load: () => readObject(fileS3Key(owned.ownerId, owned.url), owned.contentType, owned.title),
+        load: () => readObject(fileLocation(owned), owned.contentType, owned.title),
       };
     }
     case 'output': {
@@ -287,25 +298,29 @@ async function checkFileRef(
       const { output } = owned;
       return {
         contentType: output.contentType,
-        load: () => readObject(output.s3Key, output.contentType, `${output.index}.${outputExtension(output.contentType, output.s3Key)}`),
+        load: async () =>
+          readObject(
+            await outputLocation(output),
+            output.contentType,
+            `${output.index}.${outputExtension(output.contentType, output.s3Key)}`,
+          ),
       };
     }
     case 'url':
       return allowUrlRefs ? { contentType: null, load: null } : 'files must be uploaded or picked.';
     case 'template': {
       if (!referenceKeys.has(ref.key)) return 'files must be uploaded or picked.';
-      const { client, bucket } = getS3();
-      const head = await client.send(new HeadObjectCommand({ Bucket: bucket, Key: ref.key }));
+      const object = mainBucketObject(ref.key);
+      const head = await getS3().client.send(new HeadObjectCommand({ ...object }));
       const contentType = head.ContentType ?? 'application/octet-stream';
-      return { contentType, load: () => readObject(ref.key, contentType, ref.key.slice(ref.key.lastIndexOf('/') + 1)) };
+      return { contentType, load: () => readObject(object, contentType, ref.key.slice(ref.key.lastIndexOf('/') + 1)) };
     }
   }
 }
 
-async function readObject(key: string, contentType: string, fileName: string): Promise<{ blob: Blob; fileName: string }> {
-  const { client, bucket } = getS3();
-  const object = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
-  if (!object.Body) throw new Error(`S3 object ${key} has no body`);
+async function readObject(location: ObjectLocation, contentType: string, fileName: string): Promise<{ blob: Blob; fileName: string }> {
+  const object = await getS3().client.send(new GetObjectCommand({ ...location }));
+  if (!object.Body) throw new Error(`S3 object ${location.Key} has no body`);
   return { blob: new Blob([new Uint8Array(await object.Body.transformToByteArray())], { type: contentType }), fileName };
 }
 
@@ -661,7 +676,7 @@ export async function outputDownloadUrl(userId: string, outputId: string): Promi
   const owned = await getOwnedOutput(outputId, userId);
   if (!owned) throw new UserFacingError('Output not found.');
   if (owned.output.expiredAt) throw new UserFacingError('This Output has expired.');
-  return getDownloadSignedUrl(owned.output.s3Key, outputTitle(owned.generationName, owned.output));
+  return getDownloadSignedUrl(await outputLocation(owned.output), outputTitle(owned.generationName, owned.output));
 }
 
 /** "<Generation name> <n>.<ext>", safe as a file name. */
@@ -689,26 +704,27 @@ export async function saveOutputToFiles(userId: string, outputId: string): Promi
   const title = outputTitle(generationName, output);
   const storedName = `${randomUUID()}-${title}`;
   const key = `${userId}/${storedName}`;
-  const { client, bucket } = getS3();
+  const { client } = getS3();
+  const { inPrivateBucket, ...placement } = objectPlacement(true);
   await client.send(
     new CopyObjectCommand({
-      Bucket: bucket,
+      ...placement,
       Key: key,
-      CopySource: `${bucket}/${encodeURIComponent(output.s3Key).replace(/%2F/g, '/')}`,
+      CopySource: copySource(await outputLocation(output)),
       ContentType: output.contentType,
-      ACL: 'private',
     }),
   );
 
-  let fileId: string;
+  let file: Awaited<ReturnType<typeof saveOutputAsFile>>;
   try {
-    const created = await saveOutputAsFile(
+    file = await saveOutputAsFile(
       output.id,
       {
         ownerId: userId,
         size: output.sizeBytes,
         url: encodeURIComponent(storedName),
         private: true,
+        inPrivateBucket,
         tags: 'studio',
         title,
         contentType: output.contentType,
@@ -716,10 +732,9 @@ export async function saveOutputToFiles(userId: string, outputId: string): Promi
       },
       userId,
     );
-    fileId = created.id;
   } catch (error) {
     // No row records the copy, so it goes too; if it cannot, both failures are reported.
-    await deleteObjects([key]).catch((cleanup: unknown) => {
+    await client.send(new DeleteObjectCommand({ Bucket: placement.Bucket, Key: key })).catch((cleanup: unknown) => {
       throw new AggregateError([error, cleanup], 'Saving the Output failed, and its copy could not be deleted');
     });
     throw error;
@@ -729,9 +744,10 @@ export async function saveOutputToFiles(userId: string, outputId: string): Promi
   await deleteObjects([output.s3Key])
     .then(() => setOutputKey(output.id, key))
     .catch((error) => log.error('Deleting a moved Output object failed; the expiry sweep retries', { key: output.s3Key, error }));
+  await addThumbnail(file);
   const row = await getGeneration(output.generationId);
   if (row) await publishGeneration(row);
-  return { fileId };
+  return { fileId: file.id };
 }
 
 /** How many Outputs the sweep handles per round. S3 deletes at most 1000 objects per call. */

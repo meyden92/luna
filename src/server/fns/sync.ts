@@ -3,7 +3,7 @@ import { createServerFn } from '@tanstack/react-start';
 import { listOwnedActiveFiles, softDeleteFiles } from '@/db/queries/files';
 import { createSyncedFile, listFilesForSync } from '@/db/queries/tasks';
 import { withdrawObjects } from '@/libs/deleted-file-access';
-import { fileS3Key, getS3 } from '@/libs/S3Helper';
+import { bucketName, fileS3Key, getS3 } from '@/libs/S3Helper';
 import { deleteDbOnlyFilesSchema, deleteS3OnlyFilesSchema, insertS3OnlyFilesToDbSchema } from '@/schemas/sync-schema';
 import { userIdFromCtx } from '@/server/middleware/context-helpers';
 import { appMiddleware } from '@/server/server-fn';
@@ -26,11 +26,12 @@ export const compareSync = createServerFn({ method: 'GET' })
     // Cap the listing at 50 pages (~50k objects) to bound runtime/memory on huge
     // buckets; when hit, the comparison result is partial (truncated).
     let truncated = false;
-    const { client, bucket } = getS3();
+    const { client, bucket, privateBucket } = getS3();
+    const buckets = privateBucket ? [bucket, privateBucket] : [bucket];
     do {
       calls++;
       const cmd = new ListObjectsV2Command({
-        Bucket: bucket,
+        Bucket: buckets[0],
         Prefix: `${userId}/`,
         ContinuationToken: token,
         MaxKeys: 1000,
@@ -54,7 +55,8 @@ export const compareSync = createServerFn({ method: 'GET' })
         truncated = true;
         break;
       }
-    } while (token);
+      if (!token) buckets.shift();
+    } while (buckets.length > 0);
 
     const totalS3Files = s3FileMap.size;
     const dbOnlyFiles: Array<DbSyncFile & { fullS3Key: string }> = [];
@@ -125,15 +127,22 @@ export const deleteS3OnlyFiles = createServerFn({ method: 'POST' })
   .middleware(appMiddleware({ auth: 'admin' }))
   .validator(deleteS3OnlyFilesSchema)
   .handler(async ({ data }) => {
-    if (data.fileKeys.length === 0) return { deletedCount: 0, errors: [] };
-    const { client, bucket } = getS3();
-    const result = await client.send(
-      new DeleteObjectsCommand({
-        Bucket: bucket,
-        Delete: { Objects: data.fileKeys.map((Key) => ({ Key })) },
-      }),
-    );
-    return { deletedCount: result.Deleted?.length || 0, errors: result.Errors || [] };
+    const { client } = getS3();
+    let deletedCount = 0;
+    const errors: { Key?: string; Message?: string }[] = [];
+    for (const inPrivateBucket of [false, true]) {
+      const inBucket = data.files.filter((file) => file.inPrivateBucket === inPrivateBucket);
+      if (inBucket.length === 0) continue;
+      const result = await client.send(
+        new DeleteObjectsCommand({
+          Bucket: bucketName(inPrivateBucket),
+          Delete: { Objects: inBucket.map(({ key }) => ({ Key: key })) },
+        }),
+      );
+      deletedCount += result.Deleted?.length ?? 0;
+      errors.push(...(result.Errors ?? []));
+    }
+    return { deletedCount, errors };
   });
 
 export const insertS3OnlyFilesToDb = createServerFn({ method: 'POST' })
@@ -145,10 +154,10 @@ export const insertS3OnlyFilesToDb = createServerFn({ method: 'POST' })
     let insertedCount = 0;
     const adminId = userIdFromCtx(context);
 
-    const { client, bucket } = getS3();
+    const { client } = getS3();
     for (const file of data.files) {
       try {
-        const head = await client.send(new HeadObjectCommand({ Bucket: bucket, Key: file.key }));
+        const head = await client.send(new HeadObjectCommand({ Bucket: bucketName(file.inPrivateBucket), Key: file.key }));
         // Admission control and the insert it guards share one Drizzle
         // transaction inside the query module, so the quota row lock is still
         // held when the file row lands.
@@ -160,6 +169,7 @@ export const insertS3OnlyFilesToDb = createServerFn({ method: 'POST' })
             title: file.fileName,
             contentType: head.ContentType || 'application/octet-stream',
             createdAt: file.lastModified,
+            inPrivateBucket: file.inPrivateBucket,
           },
           adminId,
         );

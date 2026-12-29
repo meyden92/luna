@@ -1,4 +1,4 @@
-import { GetObjectCommand, PutObjectAclCommand, S3Client } from '@aws-sdk/client-s3';
+import { GetObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { UserFacingError } from './user-facing-error';
 import { getConfig, vaultVersion } from './vault/vault';
@@ -6,15 +6,23 @@ import { getConfig, vaultVersion } from './vault/vault';
 export class StorageNotConfiguredError extends UserFacingError {
   override status = 503;
 
-  constructor() {
-    super('Storage is not configured yet. An admin sets it up under Settings → Vault.', 'StorageNotConfiguredError');
+  constructor(message = 'Storage is not configured yet. An admin sets it up under Settings → Vault.') {
+    super(message, 'StorageNotConfiguredError');
   }
 }
 
-let cached: { version: number; client: S3Client; bucket: string } | undefined;
+interface Storage {
+  client: S3Client;
+  /** The bucket CDN_URL serves. */
+  bucket: string;
+  /** Undefined until an admin sets one that differs from `bucket`. */
+  privateBucket: string | undefined;
+}
 
-/** The S3 client and bucket for the current Vault values; fetch it per operation, never keep it. */
-export function getS3(): { client: S3Client; bucket: string } {
+let cached: (Storage & { version: number }) | undefined;
+
+/** The S3 client and buckets for the current Vault values; fetch it per operation, never keep it. */
+export function getS3(): Storage {
   const version = vaultVersion();
   if (cached?.version === version) return cached;
   const region = getConfig('AWS_REGION');
@@ -24,34 +32,51 @@ export function getS3(): { client: S3Client; bucket: string } {
   const bucket = getConfig('AWS_BUCKET_NAME');
   if (!region || !endpoint || !accessKeyId || !secretAccessKey || !bucket) throw new StorageNotConfiguredError();
   const client = new S3Client({ region, endpoint, forcePathStyle: true, credentials: { accessKeyId, secretAccessKey } });
-  cached = { version, client, bucket };
+  const privateBucket = getConfig('AWS_PRIVATE_BUCKET_NAME');
+  cached = { version, client, bucket, privateBucket: privateBucket === bucket ? undefined : privateBucket };
   return cached;
 }
 
-export function publicUploadAcl(isPrivate: boolean): 'public-read' | 'private' {
-  return isPrivate ? 'private' : 'public-read';
+/** An object's address, spread into any S3 command. */
+export interface ObjectLocation {
+  Bucket: string;
+  Key: string;
+}
+
+export function bucketName(inPrivateBucket: boolean): string {
+  const { bucket, privateBucket } = getS3();
+  if (!inPrivateBucket) return bucket;
+  if (!privateBucket) throw new StorageNotConfiguredError('This file is in the private bucket, which is no longer set in the Vault.');
+  return privateBucket;
+}
+
+/**
+ * Where a new object goes and the ACL it gets. Without a private bucket, private
+ * objects rely on the ACL alone, which some providers ignore.
+ */
+export function objectPlacement(isPrivate: boolean): { inPrivateBucket: boolean; Bucket: string; ACL: 'public-read' | 'private' } {
+  const inPrivateBucket = isPrivate && getS3().privateBucket !== undefined;
+  return { inPrivateBucket, Bucket: bucketName(inPrivateBucket), ACL: isPrivate ? 'private' : 'public-read' };
 }
 
 // File.url is stored URI-encoded, but the S3 object key uses the raw filename.
-// Use this for any S3 GetObject/PutObjectAcl/DeleteObjects key built from File.url.
+// Use this for any S3 key built from File.url.
 export function fileS3Key(ownerId: string, url: string): string {
   return `${ownerId}/${decodeURIComponent(url)}`;
 }
 
-export async function setObjectPrivacy(key: string, isPrivate: boolean): Promise<void> {
-  const { client, bucket } = getS3();
-  await client.send(
-    new PutObjectAclCommand({
-      Bucket: bucket,
-      Key: key,
-      ACL: publicUploadAcl(isPrivate),
-    }),
-  );
+/** An object kept outside the Files area, such as a Studio Output: always in the main bucket. */
+export function mainBucketObject(key: string): ObjectLocation {
+  return { Bucket: bucketName(false), Key: key };
 }
 
-export async function getPrivateSignedUrl(key: string, expiresInSeconds = 900): Promise<string> {
-  const { client, bucket } = getS3();
-  return getSignedUrl(client, new GetObjectCommand({ Bucket: bucket, Key: key }), { expiresIn: expiresInSeconds });
+/** The original of a file. */
+export function fileLocation(file: { ownerId: string; url: string; inPrivateBucket: boolean }): ObjectLocation {
+  return { Bucket: bucketName(file.inPrivateBucket), Key: fileS3Key(file.ownerId, file.url) };
+}
+
+export async function getPrivateSignedUrl(object: ObjectLocation, expiresInSeconds = 900): Promise<string> {
+  return getSignedUrl(getS3().client, new GetObjectCommand({ ...object }), { expiresIn: expiresInSeconds });
 }
 
 function attachmentContentDisposition(filename: string): string {
@@ -60,15 +85,10 @@ function attachmentContentDisposition(filename: string): string {
   return `attachment; filename="${fallback}"; filename*=UTF-8''${encodeURIComponent(clean)}`;
 }
 
-export async function getDownloadSignedUrl(key: string, filename: string, expiresInSeconds = 60): Promise<string> {
-  const { client, bucket } = getS3();
+export async function getDownloadSignedUrl(object: ObjectLocation, filename: string, expiresInSeconds = 60): Promise<string> {
   return getSignedUrl(
-    client,
-    new GetObjectCommand({
-      Bucket: bucket,
-      Key: key,
-      ResponseContentDisposition: attachmentContentDisposition(filename),
-    }),
+    getS3().client,
+    new GetObjectCommand({ ...object, ResponseContentDisposition: attachmentContentDisposition(filename) }),
     { expiresIn: expiresInSeconds },
   );
 }

@@ -12,9 +12,10 @@ import { dispatchFlowTrigger } from '@/libs/flows/run-flow';
 import { inspectMetadata } from '@/libs/metadata-scrubber';
 import { checkModerationGate, createModerationCase } from '@/libs/moderation/hash-gate';
 import { requireAuthenticatedUser } from '@/libs/rbac/guards';
-import { getS3 } from '@/libs/S3Helper';
+import { getS3, type ObjectLocation, objectPlacement } from '@/libs/S3Helper';
 import { trackWork } from '@/libs/shutdown';
 import { StorageQuotaExceededError, storageQuotaExceededPayload } from '@/libs/storage-quota';
+import { addThumbnail } from '@/libs/thumbnails';
 import { resolveUploadContentType } from '@/libs/upload-content-type';
 import { sanitizeUploadFilename } from '@/libs/upload-filename';
 
@@ -60,10 +61,9 @@ function parsePositiveInteger(value: FormDataEntryValue | null): number | undefi
   return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
 }
 
-async function deleteUploadedObject(key: string): Promise<void> {
-  const { client, bucket } = getS3();
+async function deleteUploadedObject(object: ObjectLocation): Promise<void> {
   try {
-    await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+    await getS3().client.send(new DeleteObjectCommand({ ...object }));
   } catch {
     // Best-effort cleanup. The upload error should remain the surfaced failure.
   }
@@ -137,6 +137,7 @@ async function handle(request: Request): Promise<Response> {
     return json({ error: 'Unknown folder', code: 'VALIDATION_FAILED' }, 400);
   }
 
+  const { inPrivateBucket, ...placement } = objectPlacement(requestedPrivate || !moderationGate.allowed);
   let dbResult: Awaited<ReturnType<typeof createUploadedFile>>;
   try {
     dbResult = await createUploadedFile(
@@ -150,6 +151,7 @@ async function handle(request: Request): Promise<Response> {
         folderId: requestedFolderId,
         privateUpload: requestedPrivate,
         quarantined: !moderationGate.allowed,
+        inPrivateBucket,
         hashes: moderationGate.hashes,
         scrubReport: scrubReport as unknown as JsonValue,
         dimensions: width && height ? { width, height } : null,
@@ -163,21 +165,19 @@ async function handle(request: Request): Promise<Response> {
     throw error;
   }
 
-  const { client, bucket } = getS3();
   try {
     await new Upload({
-      client,
+      client: getS3().client,
       params: {
-        Bucket: bucket,
+        ...placement,
         Key: key,
         Body: uploadBuffer,
         ContentType: contentType,
-        ACL: dbResult.private ? 'private' : 'public-read',
         CacheControl: 'max-age=31536000',
       },
     }).done();
   } catch (error) {
-    await Promise.all([releaseUploadedFile(dbResult.id, userId), deleteUploadedObject(key)]);
+    await Promise.all([releaseUploadedFile(dbResult.id, userId), deleteUploadedObject({ Bucket: placement.Bucket, Key: key })]);
     const message = error instanceof Error ? error.message : 'Upload failed';
     return json({ error: message, code: 'UPLOAD_FAILED' }, 500);
   }
@@ -191,6 +191,8 @@ async function handle(request: Request): Promise<Response> {
     });
     return json({ error: 'Upload rejected by moderation policy', code: 'MODERATION_REJECTED' }, 403);
   }
+
+  const thumbnailKey = await addThumbnail(dbResult, uploadBuffer);
 
   const assistantAllowed = await uploadAssistantAllowed({ ownerId: userId, tokenAllows: true, privateAtUpload: requestedPrivate });
   void trackWork(
@@ -211,6 +213,7 @@ async function handle(request: Request): Promise<Response> {
       tags: dbResult.tags,
       url: dbResult.url,
       private: dbResult.private,
+      thumbnailKey,
       isDeleted: dbResult.isDeleted,
       size: dbResult.size,
       contentType: dbResult.contentType,

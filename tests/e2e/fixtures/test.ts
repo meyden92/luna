@@ -29,8 +29,8 @@ type TestFixtures = {
 
 type WorkerFixtures = {
   stack: StackEnv;
-  /** S3 client on the stack's RustFS, for head, get and list. */
-  bucket: { client: S3Client; name: string };
+  /** S3 client on the stack's RustFS, for head, get and list: `name` is the main bucket, `privateName` the one for private and deleted files. */
+  bucket: { client: S3Client; name: string; privateName: string };
   /** See `createTestDb`: reads, and the few writes no screen can make. */
   db: TestDb;
   /** The fixture files (`corpus.ts`): the whole manifest and its lookups. */
@@ -91,7 +91,7 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
         forcePathStyle: true,
         credentials: { accessKeyId: stack.E2E_S3_ACCESS_KEY_ID, secretAccessKey: stack.E2E_S3_SECRET_ACCESS_KEY },
       });
-      await use({ client, name: stack.E2E_S3_BUCKET });
+      await use({ client, name: stack.E2E_S3_BUCKET, privateName: stack.E2E_S3_PRIVATE_BUCKET });
       client.destroy();
     },
     { scope: 'worker' },

@@ -1,4 +1,4 @@
-import { addOwnedFileTags, getOwnedFile, listOwnedActiveFiles, moveFilesToFolder, updateOwnedFile } from '@/db/queries/files';
+import { addOwnedFileTags, getOwnedFile, listOwnedActiveFiles, moveFilesToFolder } from '@/db/queries/files';
 import { completeFlowRun, createFlowRun, getFlow, listTriggerableFlows } from '@/db/queries/flows';
 import { getOwnedFolder } from '@/db/queries/folders';
 import type { JsonValue } from '@/db/schema/json';
@@ -6,8 +6,8 @@ import { analysisImage } from '@/libs/assistant/analysis-image';
 import { answerFromReply, askRequest } from '@/libs/assistant/ask';
 import { AssistantCapReachedError, withAssistantSpend } from '@/libs/assistant/config';
 import { isAssistantImage } from '@/libs/assistant/may-send';
+import { changeFilePrivacy } from '@/libs/file-privacy';
 import { createLogger } from '@/libs/logger';
-import { fileS3Key, setObjectPrivacy } from '@/libs/S3Helper';
 import { type FlowGraph, type FlowNode, flowGraphSchema } from '@/schemas/flow-schema';
 
 const log = createLogger('automations');
@@ -203,11 +203,11 @@ async function executeNode(node: FlowNode, items: FlowItem[], ownerId: string): 
   if (node.type === 'privacy') {
     // Soft-deleted files are skipped: flipping the privacy of a file the owner
     // has already deleted would republish it.
-    const files = await listOwnedActiveFiles(itemFileIds(items), ownerId);
-    for (const file of files) {
-      await updateOwnedFile({ id: file.id, ownerId, values: { private: node.config.private } }, ownerId);
-      await setObjectPrivacy(fileS3Key(file.ownerId, file.url), node.config.private);
-    }
+    // One held by moderation stays private, so the rest of the Automation still runs.
+    const files = (await listOwnedActiveFiles(itemFileIds(items), ownerId)).filter(
+      (file) => node.config.private || file.moderationStatus !== 'quarantined',
+    );
+    for (const file of files) await changeFilePrivacy(file, node.config.private, ownerId);
     return {
       items,
       log: { nodeId: node.id, nodeType: node.type, status: 'success', message: `Updated privacy for ${files.length} file(s).` },
@@ -269,7 +269,7 @@ async function executeNode(node: FlowNode, items: FlowItem[], ownerId: string): 
 }
 
 /** Puts a Question to one image. Throws with the Spending cap's or moderation's own message, or saying the Assistant gave no answer. */
-async function askAbout(file: { id: string; ownerId: string; url: string; title: string }, question: string, ownerId: string) {
+async function askAbout(file: Parameters<typeof analysisImage>[0], question: string, ownerId: string) {
   const jpeg = await analysisImage(file);
   try {
     const message = await withAssistantSpend('question', ownerId, (model) => askRequest(model, { jpeg, question }));

@@ -3,7 +3,7 @@ import sharp from 'sharp';
 import { listImagesMissingDimensions, upsertFileDimensions } from '@/db/queries/tasks';
 import { isAbortError, throwIfAborted } from '@/libs/abort';
 import { createLogger } from '@/libs/logger';
-import { getS3 } from '@/libs/S3Helper';
+import { fileLocation, getS3 } from '@/libs/S3Helper';
 import type { TaskFunction } from '@/types/tasks';
 
 const log = createLogger('tasks');
@@ -15,7 +15,7 @@ export const rescanImageDimensionsExecutor: TaskFunction = async (...args) => {
   throwIfAborted(signal);
   const files = await listImagesMissingDimensions();
 
-  const { client, bucket } = getS3();
+  const { client } = getS3();
   const results = { scanned: 0, updated: 0, failed: 0 };
 
   for (let i = 0; i < files.length; i += BATCH_SIZE) {
@@ -27,9 +27,7 @@ export const rescanImageDimensionsExecutor: TaskFunction = async (...args) => {
         results.scanned++;
         try {
           throwIfAborted(signal);
-          // file.url is stored URI-encoded; the S3 object key uses the raw filename.
-          const key = `${file.ownerId}/${decodeURIComponent(file.url)}`;
-          const object = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }), { abortSignal: signal });
+          const object = await client.send(new GetObjectCommand(fileLocation(file)), { abortSignal: signal });
           if (!object.Body) throw new Error('Empty S3 response body');
 
           const buffer = Buffer.from(await object.Body.transformToByteArray());

@@ -1,6 +1,7 @@
 import { createServerFn } from '@tanstack/react-start';
 import { getRequestHeaders } from '@tanstack/react-start/server';
 import { RATE_LIMITS } from '@/libs/api/rate-limit';
+import { getS3 } from '@/libs/S3Helper';
 import { UserFacingError } from '@/libs/user-facing-error';
 import { clearVaultEntrySchema, setVaultEntrySchema } from '@/libs/vault/registry';
 import { clearVaultEntry, describeVault, isStorageConfigured, setVaultEntry } from '@/libs/vault/vault';
@@ -18,7 +19,10 @@ export const getVaultForAdmin = createServerFn({ method: 'GET' })
 
 export const getStorageStatus = createServerFn({ method: 'GET' })
   .middleware(appMiddleware({ auth: 'admin' }))
-  .handler(() => ({ storageConfigured: isStorageConfigured() }));
+  .handler(() => ({
+    storageConfigured: isStorageConfigured(),
+    privateBucketConfigured: isStorageConfigured() && getS3().privateBucket !== undefined,
+  }));
 
 /** Refuses unless `password` is the signed-in admin's current password. */
 async function assertPassword(password: string): Promise<void> {

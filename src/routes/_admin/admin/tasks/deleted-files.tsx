@@ -19,8 +19,8 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useAppMutation } from '@/hooks/use-app-mutation';
+import { ownFileUrl } from '@/libs/file-urls';
 import { queryKeys } from '@/libs/query-keys';
-import { getCdnUrl } from '@/libs/runtime-config';
 import { cn, formatSize } from '@/libs/utils';
 import { listDeletedFiles, permanentlyDeleteFiles, restoreDeletedFiles } from '@/server/fns/admin/deleted-files';
 import styles from './deleted-files.module.css';
@@ -56,8 +56,6 @@ const canPreviewFile = (contentType: string) =>
   contentType === 'application/json' ||
   contentType === 'application/xml';
 
-const getFilePreviewUrl = (file: DeletedFile) => `${getCdnUrl()}/${file.ownerId}/${file.url}`;
-
 function TextFileContent({ fileUrl }: { fileUrl: string }) {
   const [content, setContent] = useState<string>('Loading...');
 
@@ -78,7 +76,7 @@ function TextFileContent({ fileUrl }: { fileUrl: string }) {
 }
 
 function FilePreviewContent({ file }: { file: DeletedFile }) {
-  const fileUrl = getFilePreviewUrl(file);
+  const fileUrl = ownFileUrl(file.id);
   const { contentType } = file;
 
   if (contentType.startsWith('image/')) {

@@ -14,6 +14,7 @@ import {
 import { getPrivateSignedUrl } from '@/libs/S3Helper';
 import { assertStudioEnabled } from '@/libs/studio/config';
 import { readStudioFormData } from '@/libs/studio/form';
+import { outputLocation } from '@/libs/studio/output-location';
 import { RequestValidationError } from '@/libs/studio/request';
 import { templateFieldDefaults, templateReferenceKeys, validateTemplateConfig } from '@/libs/studio/template-config';
 import {
@@ -80,7 +81,7 @@ export const getTemplateDraftFromGeneration = createServerFn({ method: 'GET' })
       categoryId: model.categoryId,
       name: row.name,
       fields: templateFieldDefaults(model.fields, model.schemaSnapshot.input, row.formValues),
-      preview: image ? { outputId: image.id, url: await getPrivateSignedUrl(image.s3Key, 3600) } : null,
+      preview: image ? { outputId: image.id, url: await getPrivateSignedUrl(await outputLocation(image), 3600) } : null,
     };
   });
 

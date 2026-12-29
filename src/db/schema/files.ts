@@ -29,6 +29,10 @@ export const file = pgTable(
     tags: text('tags'),
     size: integer('size').notNull(),
     private: boolean('private').default(false).notNull(),
+    // Where the objects are, which can differ from `private`: a deleted public file is stored privately too.
+    inPrivateBucket: boolean('in_private_bucket').default(false).notNull(),
+    // Object key of the Thumbnail, in the same bucket as the original; null for a file without one.
+    thumbnailKey: text('thumbnail_key'),
     contentType: text('content_type').notNull(),
     isDeleted: boolean('is_deleted').default(false).notNull(),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
@@ -137,6 +141,7 @@ export const fileRendition = pgTable(
     width: integer('width'),
     height: integer('height'),
     private: boolean('private').default(false).notNull(),
+    inPrivateBucket: boolean('in_private_bucket').default(false).notNull(),
     lastAccessedAt: timestamp('last_accessed_at', { withTimezone: true }).defaultNow().notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     // Prisma applied @updatedAt at query level, not in the database.

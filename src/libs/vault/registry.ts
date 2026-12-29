@@ -16,6 +16,8 @@ interface VaultEntryDefinition {
   secret: boolean;
   schema: z.ZodType;
   defaultValue?: string;
+  /** Its group works without it. */
+  optional?: boolean;
 }
 
 export const VAULT_ENTRIES = {
@@ -40,10 +42,19 @@ export const VAULT_ENTRIES = {
     secret: false,
     schema: z.string().min(1),
   },
+  AWS_PRIVATE_BUCKET_NAME: {
+    group: 'storage',
+    label: 'Private bucket',
+    description:
+      'A second bucket without public access, for private and deleted files. Must differ from the bucket above. The move-files-to-private-bucket task moves existing files.',
+    secret: false,
+    schema: z.string().min(1),
+    optional: true,
+  },
   AWS_ACCESS_KEY_ID: {
     group: 'storage',
     label: 'Access key id',
-    description: 'S3 access key id with read and write access to the bucket.',
+    description: 'S3 access key id with read and write access to both buckets.',
     secret: true,
     schema: z.string().min(1),
   },
@@ -129,7 +140,11 @@ export const VAULT_GROUPS: { group: VaultGroup; title: string }[] = [
   { group: 'network', title: 'Network' },
 ];
 
-export const STORAGE_VAULT_NAMES = VAULT_NAMES.filter((name) => VAULT_ENTRIES[name].group === 'storage');
+/** The entries storage cannot work without. */
+export const STORAGE_VAULT_NAMES = VAULT_NAMES.filter((name) => {
+  const entry: VaultEntryDefinition = VAULT_ENTRIES[name];
+  return entry.group === 'storage' && !entry.optional;
+});
 
 export function isVaultName(name: string): name is VaultName {
   return Object.hasOwn(VAULT_ENTRIES, name);

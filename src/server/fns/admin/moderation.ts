@@ -103,6 +103,8 @@ export const rescanModerationHashes = createServerFn({ method: 'POST' })
         if (!match) continue;
         if (await findOpenModerationCase(file.id)) continue;
 
+        // Offline first, so a failure leaves the file to the next rescan instead of quarantined but reachable.
+        await withdrawObjects([file]);
         await quarantineFile(
           {
             fileId: file.id,

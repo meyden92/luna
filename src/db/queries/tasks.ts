@@ -453,7 +453,7 @@ export async function deleteExpiredSessions(now: Date): Promise<number> {
 /** Renditions untouched since `cutoff`, capped at `limit`. */
 export function listStaleFileRenditions(cutoff: Date, limit: number) {
   return db
-    .select({ id: fileRendition.id, s3Key: fileRendition.s3Key })
+    .select({ id: fileRendition.id, s3Key: fileRendition.s3Key, inPrivateBucket: fileRendition.inPrivateBucket })
     .from(fileRendition)
     .where(lt(fileRendition.lastAccessedAt, cutoff))
     .limit(limit);
@@ -475,11 +475,37 @@ export async function deleteFileRenditions(ids: string[]): Promise<number> {
  */
 export function listImagesMissingDimensions() {
   return db
-    .select({ id: file.id, url: file.url, ownerId: file.ownerId })
+    .select({ id: file.id, url: file.url, ownerId: file.ownerId, inPrivateBucket: file.inPrivateBucket })
     .from(file)
     .leftJoin(fileMetadata, eq(fileMetadata.fileId, file.id))
     .where(and(ilike(file.contentType, 'image/%'), eq(file.isDeleted, false), or(isNull(fileMetadata.id), isNull(fileMetadata.width))))
     .orderBy(file.createdAt);
+}
+
+/** Live images without a Thumbnail, newest first so what the gallery shows first is done first. */
+export function listImagesWithoutThumbnail() {
+  return db
+    .select({ id: file.id, url: file.url, ownerId: file.ownerId, private: file.private, inPrivateBucket: file.inPrivateBucket })
+    .from(file)
+    .where(and(ilike(file.contentType, 'image/%'), eq(file.isDeleted, false), isNull(file.thumbnailKey)))
+    .orderBy(desc(file.createdAt));
+}
+
+/** Private and deleted files whose objects are still in the public bucket. */
+export function listFilesToMakePrivate() {
+  return db
+    .select({ id: file.id })
+    .from(file)
+    .where(and(eq(file.inPrivateBucket, false), or(eq(file.private, true), eq(file.isDeleted, true))))
+    .orderBy(file.id);
+}
+
+/** Cached renditions still in the public bucket. */
+export function listPublicBucketRenditions() {
+  return db
+    .select({ id: fileRendition.id, s3Key: fileRendition.s3Key, inPrivateBucket: fileRendition.inPrivateBucket })
+    .from(fileRendition)
+    .where(eq(fileRendition.inPrivateBucket, false));
 }
 
 /** `FileMetadata` is a derived artifact — unaudited. */
@@ -509,6 +535,7 @@ export function listFilesForSync({ ownerId, afterId, limit }: { ownerId?: string
       contentType: file.contentType,
       createdAt: file.createdAt,
       ownerId: file.ownerId,
+      inPrivateBucket: file.inPrivateBucket,
     })
     .from(file)
     .where(and(eq(file.isDeleted, false), ownerId ? eq(file.ownerId, ownerId) : undefined, afterId ? gt(file.id, afterId) : undefined))
@@ -572,14 +599,15 @@ export async function createSyncedFile(
     title,
     contentType,
     createdAt,
-  }: { ownerId: string; size: number; url: string; title: string; contentType: string; createdAt: Date },
+    inPrivateBucket,
+  }: { ownerId: string; size: number; url: string; title: string; contentType: string; createdAt: Date; inPrivateBucket: boolean },
   userId?: string | null,
 ) {
   return db.transaction(async (tx) => {
     await ensureStorageQuotaAvailable(ownerId, size, tx);
     const [created] = await tx
       .insert(file)
-      .values({ id: crypto.randomUUID(), ownerId, size, url, title, contentType, private: false, createdAt })
+      .values({ id: crypto.randomUUID(), ownerId, size, url, title, contentType, private: inPrivateBucket, inPrivateBucket, createdAt })
       .returning();
     if (!created) throw new Error('Failed to create file');
     await writeAuditLog(tx, { model: 'File', action: 'create', after: created, userId });
@@ -588,18 +616,20 @@ export async function createSyncedFile(
 }
 
 /**
- * Keys of the objects stored outside the Files area: Renditions, Studio
+ * Keys of the objects stored outside the Files area: Thumbnails, Renditions, Studio
  * Outputs, Template previews and reference images, and Avatars. Each row keeps
  * its own key, so this holds whatever path they were stored under.
  */
 export async function listSystemObjectKeys(handle: AuditHandle = db): Promise<Set<string>> {
-  const [renditions, outputs, templates, avatars] = await Promise.all([
+  const [thumbnails, renditions, outputs, templates, avatars] = await Promise.all([
+    handle.select({ key: file.thumbnailKey }).from(file).where(isNotNull(file.thumbnailKey)),
     handle.select({ key: fileRendition.s3Key }).from(fileRendition),
     handle.select({ key: generationOutput.s3Key }).from(generationOutput),
     handle.select({ previewKeys: studioTemplate.previewKeys, fields: studioTemplate.fields }).from(studioTemplate),
     handle.select({ key: user.image }).from(user).where(isNotNull(user.image)),
   ]);
   return new Set([
+    ...thumbnails.flatMap((row) => (row.key ? [row.key] : [])),
     ...renditions.map((row) => row.key),
     ...outputs.map((row) => row.key),
     ...templates.flatMap((row) => [...row.previewKeys, ...templateReferenceKeys(row.fields)]),

@@ -16,6 +16,8 @@ export const RATE_LIMITS = {
   publicFormShareReveal: { scope: 'publicFormShareReveal', windowMs: 60_000, max: 60 },
   publicSnippetView: { scope: 'publicSnippetView', windowMs: 60_000, max: 60 },
   publicProfileView: { scope: 'publicProfileView', windowMs: 60_000, max: 60 },
+  // Making a rendition loads and encodes a whole image; a cached one is not counted.
+  renditionCreate: { scope: 'renditionCreate', windowMs: 60_000, max: 30 },
   uploadWeb: { scope: 'uploadWeb', windowMs: 60_000, max: 60 },
   uploadSharex: { scope: 'uploadSharex', windowMs: 60_000, max: 60 },
   // Each Vault write checks the admin's password, so this also bounds password guessing.

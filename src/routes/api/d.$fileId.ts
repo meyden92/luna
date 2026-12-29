@@ -3,9 +3,10 @@ import { createFileRoute } from '@tanstack/react-router';
 import { getDeliverableFile } from '@/db/queries/delivery';
 import { deliverySecurityHeaders } from '@/libs/delivery-headers';
 import { deliverySessionAllowsFile, verifyDeliverySession } from '@/libs/delivery-session';
+import { meteredBody } from '@/libs/egress/metered-stream';
 import { recordEgress } from '@/libs/egress/record';
 import { getOptionalAuthenticatedUser } from '@/libs/rbac/guards';
-import { fileS3Key, getS3 } from '@/libs/S3Helper';
+import { fileLocation, getS3 } from '@/libs/S3Helper';
 
 async function handle(request: Request, fileId: string): Promise<Response> {
   const file = await getDeliverableFile(fileId);
@@ -20,21 +21,13 @@ async function handle(request: Request, fileId: string): Promise<Response> {
   }
 
   const range = request.headers.get('range') ?? undefined;
-  const { client, bucket } = getS3();
-  const object = await client.send(
-    new GetObjectCommand({
-      Bucket: bucket,
-      Key: fileS3Key(file.ownerId, file.url),
-      Range: range,
-    }),
-  );
-  const body = Buffer.from(await object.Body!.transformToByteArray());
-  await recordEgress({ ownerId: file.ownerId, bytes: body.byteLength });
+  const object = await getS3().client.send(new GetObjectCommand({ ...fileLocation(file), Range: range }));
+  const body = await meteredBody(object, (bytes) => recordEgress({ ownerId: file.ownerId, bytes }));
 
   const headers = new Headers({
     ...deliverySecurityHeaders(file.contentType),
     'Content-Type': file.contentType,
-    'Content-Length': String(body.byteLength),
+    'Content-Length': String(object.ContentLength),
     'Accept-Ranges': 'bytes',
     'Cache-Control': file.private ? 'private, max-age=60' : 'public, max-age=3600',
   });

@@ -1,13 +1,13 @@
 import { format, isToday, isYesterday } from 'date-fns';
-import { getCDNImage } from '@/libs/utils';
+import { fileUrl, thumbnailUrl } from '@/libs/file-urls';
 import { buildViewUrl } from '@/libs/view-link';
 
 /**
  * The file on the Preview stage.
  *
  * This is the seam between the Files gallery, which owns `previewId`, and the
- * Preview. It carries the storage key and the owner id so the stage can read
- * from the CDN rather than through the app server.
+ * Preview. It carries what the stage needs to read from storage rather than
+ * through the app server.
  */
 export type PreviewFile = {
   id: string;
@@ -23,6 +23,8 @@ export type PreviewFile = {
   /** The storage key, which with the owner id gives the CDN address. */
   url: string;
   ownerId: string;
+  /** The storage key of its Thumbnail; null while it has none. */
+  thumbnailKey: string | null;
   /** The title the file arrived with, while an Analysis has replaced it; null otherwise. */
   originalName: string | null;
   /** What the Assistant found in the image; null while it has no Analysis. */
@@ -30,16 +32,19 @@ export type PreviewFile = {
 };
 
 /**
- * The file's own address on the CDN — the same one the card's thumbnail and a
- * middle-click use.
+ * The file's own address, the same one a middle-click on its card opens.
  *
- * `/api/d/:id` would also answer, and for a private file it is the only thing
- * that will, but routing every full-size view through the app server would put
- * the bytes on a connection with a 10s idle timeout in production and record
- * egress against a view the owner is taking of their own file.
+ * `/api/d/:id` would also answer, but it would put every full-size view on a
+ * connection with a 10s idle timeout in production and record egress against a
+ * view the owner is taking of their own file.
  */
 export function previewFileUrl(file: PreviewFile): string {
-  return getCDNImage(`/${file.ownerId}/${file.url}`);
+  return fileUrl({ ...file, private: file.isPrivate });
+}
+
+/** The address of the small copy the filmstrip shows. */
+export function previewThumbnailUrl(file: PreviewFile): string {
+  return thumbnailUrl({ ...file, private: file.isPrivate });
 }
 
 /** The public share page a "Copy link" hands out. */

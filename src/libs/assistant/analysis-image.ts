@@ -1,7 +1,7 @@
 import { GetObjectCommand } from '@aws-sdk/client-s3';
 import sharp from 'sharp';
 import { isHeldByModeration } from '@/db/queries/moderation';
-import { fileS3Key, getS3 } from '@/libs/S3Helper';
+import { fileLocation, getS3 } from '@/libs/S3Helper';
 
 /** The vendor scales anything larger down to this long edge itself, so sending more only costs upload time. */
 const ANALYSIS_LONG_EDGE_PX = 1568;
@@ -12,10 +12,15 @@ const ANALYSIS_LONG_EDGE_PX = 1568;
  * transparency on white. Nothing is stored. Every image the Assistant gets
  * passes through here, so this refuses a file moderation holds.
  */
-export async function analysisImage(file: { id: string; ownerId: string; url: string; title: string }): Promise<Buffer> {
+export async function analysisImage(file: {
+  id: string;
+  ownerId: string;
+  url: string;
+  title: string;
+  inPrivateBucket: boolean;
+}): Promise<Buffer> {
   if (await isHeldByModeration(file.id)) throw new Error(`“${file.title}” may not be sent to the Assistant: moderation holds it.`);
-  const { client, bucket } = getS3();
-  const object = await client.send(new GetObjectCommand({ Bucket: bucket, Key: fileS3Key(file.ownerId, file.url) }));
+  const object = await getS3().client.send(new GetObjectCommand(fileLocation(file)));
   if (!object.Body) throw new Error('Empty S3 response body');
   const original = Buffer.from(await object.Body.transformToByteArray());
   return sharp(original, { animated: false })

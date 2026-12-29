@@ -4,7 +4,7 @@ import { deliverySessionAllowsFile, verifyDeliverySession } from '@/libs/deliver
 import { recordEgress } from '@/libs/egress/record';
 import { getOptionalAuthenticatedUser } from '@/libs/rbac/guards';
 import { isUserAdmin } from '@/libs/rbac/service';
-import { fileS3Key, getDownloadSignedUrl } from '@/libs/S3Helper';
+import { fileLocation, getDownloadSignedUrl } from '@/libs/S3Helper';
 
 function json(body: unknown, status: number) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -40,7 +40,7 @@ async function handle(request: Request): Promise<Response> {
   }
 
   await recordEgress({ ownerId: file.ownerId, bytes: file.size });
-  const signedUrl = await getDownloadSignedUrl(fileS3Key(file.ownerId, file.url), downloadFilename(file.title, file.url));
+  const signedUrl = await getDownloadSignedUrl(fileLocation(file), downloadFilename(file.title, file.url));
   return Response.redirect(signedUrl, 302);
 }
 

@@ -3,7 +3,6 @@ import { test } from '../fixtures/test';
 import { servedFile } from '../utils/served-files';
 
 // `/embed/<id>`: the standalone player an iframe shows. No sign-in; public files only.
-// Known gap, not asserted: RustFS ignores per-object ACLs, so a private object is readable at its raw bucket URL.
 
 test('a public image embeds on its own', async ({ page, gallery, db }) => {
   const image = await servedFile(gallery, db, 'forest-path.jpg', { private: false });

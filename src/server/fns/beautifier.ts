@@ -2,8 +2,9 @@ import { DeleteObjectCommand } from '@aws-sdk/client-s3';
 import { Upload } from '@aws-sdk/lib-storage';
 import { createServerFn } from '@tanstack/react-start';
 import { createGeneratedFile, getOwnedImageFile } from '@/db/queries/files';
-import { fileS3Key, getPrivateSignedUrl, getS3, publicUploadAcl } from '@/libs/S3Helper';
-import { getCDNImage } from '@/libs/utils';
+import { fileUrl } from '@/libs/file-urls';
+import { fileLocation, getPrivateSignedUrl, getS3, type ObjectLocation, objectPlacement } from '@/libs/S3Helper';
+import { addThumbnail } from '@/libs/thumbnails';
 import { type BeautifierSourceFile, beautifierSourceFileQuerySchema, saveBeautifiedImageSchema } from '@/schemas/beautifier-schema';
 import { userIdFromCtx } from '@/server/middleware/context-helpers';
 import { appMiddleware } from '@/server/server-fn';
@@ -20,9 +21,7 @@ export const getBeautifierSourceFile = createServerFn({ method: 'GET' })
     if (!file) return { status: 'not-found' };
     if (!file.contentType.startsWith('image/')) return { status: 'not-image' };
 
-    const cdnUrl = file.private
-      ? await getPrivateSignedUrl(fileS3Key(file.ownerId, file.url))
-      : getCDNImage(`/${file.ownerId}/${file.url}`);
+    const cdnUrl = file.private ? await getPrivateSignedUrl(fileLocation(file)) : fileUrl(file);
 
     return {
       status: 'ok',
@@ -45,10 +44,9 @@ function beautifiedFilename(sourceFileId: string): string {
   return `beautified-${sourceFileId.slice(0, 8)}-${Date.now()}.png`;
 }
 
-async function deleteUploadedObject(key: string): Promise<void> {
-  const { client, bucket } = getS3();
+async function deleteUploadedObject(object: ObjectLocation): Promise<void> {
   try {
-    await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+    await getS3().client.send(new DeleteObjectCommand({ ...object }));
   } catch (error) {
     console.error('Failed to delete beautifier upload after database error', error);
   }
@@ -69,29 +67,30 @@ export const saveBeautifiedImage = createServerFn({ method: 'POST' })
     const filename = beautifiedFilename(source.id);
     const key = `${userId}/${filename}`;
 
-    const { client, bucket } = getS3();
+    const { inPrivateBucket, ...placement } = objectPlacement(source.private);
     await new Upload({
-      client,
+      client: getS3().client,
       params: {
-        Bucket: bucket,
+        ...placement,
         Key: key,
         Body: buffer,
         ContentType: 'image/png',
-        ACL: publicUploadAcl(source.private),
         CacheControl: 'max-age=31536000',
       },
     }).done();
 
+    let createdFile: Awaited<ReturnType<typeof createGeneratedFile>>;
     try {
       // Quota admission and the insert it guards stay in one transaction, opened
       // only after the upload so nothing waits on S3 while holding a row lock.
-      const createdFile = await createGeneratedFile(
+      createdFile = await createGeneratedFile(
         {
           ownerId: userId,
           folderId: source.folderId,
           size: buffer.byteLength,
           url: encodeURIComponent(filename),
           private: source.private,
+          inPrivateBucket,
           tags: 'beautified',
           title: data.title ?? `${source.title || 'Image'} beautified.png`,
           contentType: 'image/png',
@@ -99,16 +98,11 @@ export const saveBeautifiedImage = createServerFn({ method: 'POST' })
         },
         userId,
       );
-
-      return {
-        file: {
-          id: createdFile.id,
-          url: getCDNImage(`/${userId}/${createdFile.url}`),
-          title: createdFile.title,
-        },
-      };
     } catch (error) {
-      await deleteUploadedObject(key);
+      await deleteUploadedObject({ Bucket: placement.Bucket, Key: key });
       throw error;
     }
+
+    await addThumbnail(createdFile, buffer);
+    return { file: { id: createdFile.id, url: fileUrl(createdFile), title: createdFile.title } };
   });

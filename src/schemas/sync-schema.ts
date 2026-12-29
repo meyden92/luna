@@ -1,13 +1,14 @@
 import { z } from 'zod';
 
 export const deleteS3OnlyFilesSchema = z.object({
-  fileKeys: z.array(z.string()),
+  files: z.array(z.object({ key: z.string(), inPrivateBucket: z.boolean() })),
 });
 
 export const insertS3OnlyFilesToDbSchema = z.object({
   files: z.array(
     z.object({
       key: z.string(),
+      inPrivateBucket: z.boolean(),
       fileName: z.string(),
       size: z.number(),
       lastModified: z.coerce.date(),

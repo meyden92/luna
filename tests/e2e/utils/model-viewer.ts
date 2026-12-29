@@ -13,9 +13,10 @@ export async function expectModelLoaded(page: Page | FrameLocator): Promise<void
   const viewer = page.locator('model-viewer');
   await expect(viewer).toBeVisible({ timeout: LOAD_TIMEOUT_MS });
   await expect.poll(() => viewer.evaluate((element: ViewerElement) => element.loaded), { timeout: LOAD_TIMEOUT_MS }).toBe(true);
-  await expect(page.getByRole('status', { name: 'Loading' })).toHaveCount(0);
+  // `loaded` is true before the first frame is drawn, and the spinner stays until after it.
+  await expect(page.getByRole('status', { name: 'Loading' })).toHaveCount(0, { timeout: LOAD_TIMEOUT_MS });
   // The 3D model holds still while the Preview takes its Thumbnail.
-  await expect.poll(() => viewer.evaluate((element: ViewerElement) => element.inputSensitivity)).toBe(1);
+  await expect.poll(() => viewer.evaluate((element: ViewerElement) => element.inputSensitivity), { timeout: LOAD_TIMEOUT_MS }).toBe(1);
 }
 
 /** Checks that `act` turns the 3D model. The camera also moves by itself, so only a move it puts down to the user counts. */

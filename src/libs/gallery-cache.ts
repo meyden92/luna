@@ -258,9 +258,16 @@ export function snapshotGalleryCaches(queryClient: QueryClient): () => void {
   };
 }
 
-/** A fetch already in flight was answered before the delete reached the server; cancelled, it cannot bring the files back. */
+/**
+ * Takes files out of every cached list. A list already being fetched was answered before the delete reached the server;
+ * cancelled, it cannot bring the files back. Counts go on: a view transition can run this after the delete's
+ * `refreshGalleryTotals`, and nothing would start that refetch again.
+ */
 export function deleteGalleryFiles(queryClient: QueryClient, fileIds: ReadonlySet<string>) {
-  void queryClient.cancelQueries({ queryKey: queryKeys.gallery.all });
+  void queryClient.cancelQueries({
+    queryKey: queryKeys.gallery.all,
+    predicate: ({ queryKey }) => queryKey[1] !== 'count',
+  });
   queryClient.setQueriesData<InfiniteData<GalleryPage>>({ queryKey: queryKeys.gallery.all }, (oldData) => {
     if (!oldData?.pages) return oldData;
 

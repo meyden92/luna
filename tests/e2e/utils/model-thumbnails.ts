@@ -38,8 +38,9 @@ export async function uploadThroughSheet(page: Page, files: UploadPart[], option
   await sheet.getByRole('button', { name: options.private ? 'Only me' : 'Anyone with the link' }).click();
   await uploadFileInput(page).setInputFiles(files);
   await sheet.getByRole('button', { name: /^Upload \d+ files?$/ }).click();
-  await expect(page.getByText(/^Uploaded/)).toBeVisible();
-  await expect(sheet).toBeHidden();
+  // The sheet closes only when every upload succeeded. Not the "Uploaded" toast: without a GPU the first 3D model freezes
+  // the page for seconds, and the toast can run out in that time.
+  await expect(sheet).toBeHidden({ timeout: THUMBNAILS_TIMEOUT_MS });
 }
 
 /** The file part of a `cube.glb` titled `name`, or of other bytes. */

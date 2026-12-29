@@ -30,7 +30,10 @@ test('an admin restores one deleted file and purges the other, checked on the bu
     await openCardMenu(workerPage, doomed.title);
     await workerPage.getByRole('menuitem', { name: 'Delete' }).click();
     await workerPage.getByRole('alertdialog', { name: 'Delete this file?' }).getByRole('button', { name: 'Delete' }).click();
-    await expect(workerPage.getByText('File deleted')).toBeVisible();
+    // Not the "File deleted" toast: the one of the first file can still be there.
+    await expect
+      .poll(async () => (await db.select({ isDeleted: file.isDeleted }).from(file).where(eq(file.id, doomed.id)))[0])
+      .toEqual({ isDeleted: true });
   }
   await openOwnFiles(workerPage, prefix, 0);
 

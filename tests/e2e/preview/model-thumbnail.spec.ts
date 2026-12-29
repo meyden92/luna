@@ -6,6 +6,7 @@ import { file } from '../../../src/db/schema/files';
 import { corpusFile } from '../fixtures/corpus';
 import type { TestDb } from '../fixtures/db';
 import { test } from '../fixtures/test';
+import type { StackEnv } from '../stack-env';
 import { clickUntil } from '../utils/hydration';
 import { dropThumbnailCalls, expectCardPicture, isThumbnailCall, storedPicture, THUMBNAILS_TIMEOUT_MS } from '../utils/model-thumbnails';
 import { expectModelLoaded, expectModelTurns } from '../utils/model-viewer';
@@ -47,6 +48,24 @@ async function thumbnailKey(db: TestDb, id: string): Promise<string | null> {
 }
 
 const openCard = (page: Page, title: string) => clickUntil(cardOf(page, title), previewOf(page, title));
+
+/** Opens a 3D model's card and returns the pixels of the Thumbnail this takes. */
+async function openForPicture(page: Page, request: APIRequestContext, stack: StackEnv, title: string) {
+  await openCard(page, title);
+  const inStrip = previewOf(page, title).getByRole('button', { name: `View ${title}` });
+  await expect(inStrip.locator('img')).toBeVisible({ timeout: THUMBNAILS_TIMEOUT_MS });
+  const bytes = await storedPicture(request, stack, inStrip.locator('img'));
+  return sharp(bytes).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+}
+
+type Picture = Awaited<ReturnType<typeof openForPicture>>;
+
+function expectSamePicture(picture: Picture, expected: Picture): void {
+  expect(picture.info).toEqual(expected.info);
+  let difference = 0;
+  for (const [index, value] of picture.data.entries()) difference += Math.abs(value - expected.data[index]!);
+  expect(difference / picture.data.length).toBeLessThan(1);
+}
 
 test('a 3D model from ShareX gets its Thumbnail when its owner opens it, once and without a reload', async ({
   workerPage,
@@ -100,14 +119,7 @@ test('the picture shows the default angle even if the User turns the 3D model me
   stack,
 }) => {
   const [untouched, turned] = await listCubes(workerPage, workerRequest, ['untouched', 'turned']);
-  const pictureOf = async (title: string) => {
-    await openCard(workerPage, title);
-    const inStrip = previewOf(workerPage, title).getByRole('button', { name: `View ${title}` });
-    await expect(inStrip.locator('img')).toBeVisible({ timeout: THUMBNAILS_TIMEOUT_MS });
-    const bytes = await storedPicture(request, stack, inStrip.locator('img'));
-    return sharp(bytes).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-  };
-  const expected = await pictureOf(untouched!.title);
+  const expected = await openForPicture(workerPage, request, stack, untouched!.title);
   await workerPage.keyboard.press('Escape');
 
   // Grabs the 3D model before the app hears that it has loaded, and keeps dragging in every frame after.
@@ -135,13 +147,10 @@ test('the picture shows the default angle even if the User turns the 3D model me
     };
     document.addEventListener('load', grab, true);
   });
-  const picture = await pictureOf(turned!.title);
+  const picture = await openForPicture(workerPage, request, stack, turned!.title);
 
   await expect(workerPage.locator('model-viewer')).toHaveAttribute('data-dragged', '');
-  expect(picture.info).toEqual(expected.info);
-  let difference = 0;
-  for (const [index, value] of picture.data.entries()) difference += Math.abs(value - expected.data[index]!);
-  expect(difference / picture.data.length).toBeLessThan(1);
+  expectSamePicture(picture, expected);
 
   const theta = () =>
     workerPage
@@ -149,6 +158,35 @@ test('the picture shows the default angle even if the User turns the 3D model me
       .evaluate((viewer) => (viewer as HTMLElement & { getCameraOrbit(): { theta: number } }).getCameraOrbit().theta);
   await expect.poll(async () => Math.abs(await theta())).toBeGreaterThan(0.1);
   await expectModelTurns(workerPage);
+});
+
+test('the picture shows the default angle on a device so slow that the viewer hints at turning meanwhile', async ({
+  workerPage,
+  workerRequest,
+  request,
+  stack,
+}) => {
+  const [quick, slow] = await listCubes(workerPage, workerRequest, ['quick', 'slow']);
+  const expected = await openForPicture(workerPage, request, stack, quick!.title);
+  await workerPage.keyboard.press('Escape');
+
+  // The hint swings the camera. It starts right after loading instead of three seconds later, and frames come slowly.
+  await workerPage.evaluate(() => {
+    const slowDown = (event: Event) => {
+      const viewer = event.target as HTMLElement & { interactionPromptThreshold: number };
+      if (viewer.tagName !== 'MODEL-VIEWER') return;
+      document.removeEventListener('load', slowDown, true);
+      viewer.interactionPromptThreshold = 0;
+      const nextFrame = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (callback) => window.setTimeout(() => nextFrame(callback), 400);
+    };
+    document.addEventListener('load', slowDown, true);
+  });
+  const picture = await openForPicture(workerPage, request, stack, slow!.title);
+
+  // The hint itself still comes, once the picture is taken.
+  await expect(workerPage.locator('model-viewer .interaction-prompt')).toContainClass('visible', { timeout: THUMBNAILS_TIMEOUT_MS });
+  expectSamePicture(picture, expected);
 });
 
 test('stepping on or closing right after a 3D model has loaded takes no picture of it', async ({ workerPage, workerRequest, db }) => {

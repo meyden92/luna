@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect } from '@playwright/test';
 import { test } from '../fixtures/test';
 import { clickUntil } from '../utils/hydration';
+import { THUMBNAILS_TIMEOUT_MS } from '../utils/model-thumbnails';
 import { cardOf, openOwnFiles, uniquePrefix } from '../utils/own-files';
 import { sharexPost, storedFile, uploadFileInput, withToken } from '../utils/uploads';
 
@@ -13,6 +14,7 @@ test('GLB files picked in the Upload sheet are stored as 3D models, whatever the
   db,
   bucket,
 }) => {
+  test.setTimeout(THUMBNAILS_TIMEOUT_MS * 2);
   const buffer = readFileSync(corpus.file('cube.glb').path);
   const prefix = uniquePrefix('glb-web');
   const picked = [
@@ -28,7 +30,8 @@ test('GLB files picked in the Upload sheet are stored as 3D models, whatever the
   await expect(uploadFileInput(workerPage)).toHaveAttribute('accept', /(^|,)\.glb(,|$)/);
   await uploadFileInput(workerPage).setInputFiles(picked);
   await sheet.getByRole('button', { name: 'Upload 3 files' }).click();
-  await expect(workerPage.getByText('Uploaded 3 files')).toBeVisible();
+  // Not the "Uploaded" toast, which can run out while the first 3D model freezes a page without a GPU.
+  await expect(sheet).toBeHidden({ timeout: THUMBNAILS_TIMEOUT_MS });
 
   await openOwnFiles(workerPage, prefix, 3);
   for (const { name } of picked) {

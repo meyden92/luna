@@ -129,7 +129,7 @@ function FilesPage() {
   }, []);
 
   const filters = React.useMemo(() => toGalleryFilters({ scope, query, type, analysis, sort }), [scope, query, type, analysis, sort]);
-  const { filteredFiles, fetchNextPage, hasNextPage, isFetching, isFetchingNextPage, isFetchNextPageError } = useGallery(filters);
+  const { filteredFiles, fetchNextPage, hasNextPage, isFetching, isFetchingNextPage } = useGallery(filters);
 
   // A linked file can sit beyond the first page: keep fetching until it has loaded.
   React.useEffect(() => {
@@ -231,14 +231,15 @@ function FilesPage() {
   const { mutate: restoreName } = useMutation({
     mutationFn: (id: string) => restoreOriginalName({ data: { id } }),
     onMutate: (id) => {
+      // A refetch that overlaps the restore, such as the catch-up when the event stream opens, brings the old name
+      // back. One already running is cancelled here; one that starts later is corrected by the refetch in onSettled.
+      void queryClient.cancelQueries({ queryKey: queryKeys.gallery.all });
       patchGalleryFiles(queryClient, (file) =>
         file.id === id && file.originalName ? { ...file, title: file.originalName, originalName: null } : file,
       );
     },
-    onError: (error) => {
-      toast.error(error.message);
-      void queryClient.invalidateQueries({ queryKey: queryKeys.gallery.all });
-    },
+    onError: (error) => toast.error(error.message),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.gallery.all }),
   });
 
   const directUrlFor = React.useCallback((file: GalleryFile) => getCDNImage(`/${ownerId}/${file.url}`), [ownerId]);
@@ -455,9 +456,8 @@ function FilesPage() {
         onRestoreOriginalName={restoreName}
         onAnalyse={(fileId) => analyse([fileId])}
         renameFileId={renameId}
-        onLoadMore={hasNextPage && !isFetching ? fetchNextPage : undefined}
+        onLoadMore={hasNextPage ? fetchNextPage : undefined}
         loadingMore={isFetchingNextPage}
-        loadMoreFailed={isFetchNextPageError}
       />
 
       <ConfirmDeleteDialog

@@ -2,6 +2,7 @@ import type { Generation, GenerationOutput } from '@/db/queries/generations';
 import type { JsonValue } from '@/db/schema/json';
 import { getPrivateSignedUrl } from '@/libs/S3Helper';
 import { uploadsExpireAt } from './history-actions';
+import { outputLocation } from './output-location';
 import type { GenerationProgress, GenerationStatus, MediaKind } from './types';
 
 /**
@@ -73,7 +74,7 @@ export async function toGenerationView(row: Generation, outputs: GenerationOutpu
         index: output.index,
         mediaKind: output.mediaKind,
         contentType: output.contentType,
-        url: output.expiredAt ? null : await getPrivateSignedUrl(output.s3Key, OUTPUT_URL_TTL_SECONDS),
+        url: output.expiredAt ? null : await getPrivateSignedUrl(await outputLocation(output), OUTPUT_URL_TTL_SECONDS),
         sizeBytes: output.sizeBytes,
         width: output.width,
         height: output.height,

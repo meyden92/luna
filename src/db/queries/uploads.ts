@@ -35,6 +35,7 @@ export type UploadedFileInput = {
   privateUpload: boolean;
   /** The moderation gate rejected the file, which also makes it private. */
   quarantined: boolean;
+  inPrivateBucket: boolean;
   hashes: { sha256: string; md5: string; phash: string | null };
   scrubReport: JsonValue;
   /** Image dimensions, when they could be determined. */
@@ -79,6 +80,7 @@ export async function createUploadedFile(input: UploadedFileInput, userId: strin
         contentType: input.contentType,
         folderId: input.folderId ?? null,
         private: input.privateUpload || input.quarantined,
+        inPrivateBucket: input.inPrivateBucket,
         moderationStatus: input.quarantined ? 'quarantined' : 'clear',
         scrubReport: input.scrubReport,
         // Hex case is normalised on the write path, not just on the read path.

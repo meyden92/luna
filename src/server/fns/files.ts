@@ -67,16 +67,9 @@ export const setFilePrivacy = createServerFn({ method: 'POST' })
     const fileInfo = await getOwnedFile(data.fileId, userId);
     if (!fileInfo || fileInfo.isDeleted) throw new Error('Not authorized to update this file');
 
-    // Storage first, so a failure there cannot leave the database claiming a
-    // privacy the object does not actually have.
-    if (fileInfo.private !== data.isPrivate) {
-      const { fileS3Key, setObjectPrivacy } = await import('@/libs/S3Helper');
-      await setObjectPrivacy(fileS3Key(fileInfo.ownerId, fileInfo.url), data.isPrivate);
-    }
-
-    const result = await updateOwnedFile({ id: data.fileId, ownerId: userId, values: { private: data.isPrivate } }, userId);
-    if (!result) throw new Error('Not authorized to update this file');
-    return { id: result.id, isPrivate: result.private };
+    const { changeFilePrivacy } = await import('@/libs/file-privacy');
+    await changeFilePrivacy(fileInfo, data.isPrivate, userId);
+    return { id: fileInfo.id, isPrivate: data.isPrivate };
   });
 
 /**

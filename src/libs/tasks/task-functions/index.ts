@@ -1,4 +1,6 @@
 import type { TaskFunction, TaskFunctionRegistry } from '@/types/tasks';
+import { createThumbnailsExecutor } from './create-thumbnails';
+import { moveFilesToPrivateBucketExecutor } from './move-files-to-private-bucket';
 import { rescanImageDimensionsExecutor } from './rescan-image-dimensions';
 import { pruneFileRenditionsExecutor } from './selected-feature-maintenance';
 import { deleteExpiredSessionsExecutor } from './session-cleanup';
@@ -13,6 +15,8 @@ const taskFunctionRegistry: TaskFunctionRegistry = {
   deleteExpiredSessions: deleteExpiredSessionsExecutor,
   pruneFileRenditions: pruneFileRenditionsExecutor,
   rescanImageDimensions: rescanImageDimensionsExecutor,
+  createThumbnails: createThumbnailsExecutor,
+  moveFilesToPrivateBucket: moveFilesToPrivateBucketExecutor,
   updateYtDlp: updateYtDlpExecutor,
   expireStudioOutputs: expireStudioOutputsExecutor,
   settleStudioCosts: settleStudioCostsExecutor,

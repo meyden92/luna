@@ -200,7 +200,7 @@ export function listModerationQueue(limit = 100, handle: AuditHandle = db) {
 /** The file a moderation case is about, or undefined when either is gone. */
 export async function getModerationCaseFile(caseId: string, handle: AuditHandle = db) {
   const [row] = await handle
-    .select({ ownerId: file.ownerId, url: file.url, private: file.private })
+    .select({ id: file.id, private: file.private })
     .from(moderationCase)
     .innerJoin(file, eq(file.id, moderationCase.fileId))
     .where(eq(moderationCase.id, caseId));
@@ -360,7 +360,7 @@ export async function resolveModerationCase(
  */
 export function listRescanCandidates({ cursor, limit }: { cursor?: string; limit: number }, handle: AuditHandle = db) {
   return handle
-    .select({ id: file.id, ownerId: file.ownerId, sha256: file.sha256, md5: file.md5, phash: file.phash })
+    .select({ id: file.id, ownerId: file.ownerId, private: file.private, sha256: file.sha256, md5: file.md5, phash: file.phash })
     .from(file)
     .where(
       and(

@@ -12,8 +12,8 @@ import { clickUntil } from './hydration';
 /** The Upload sheet's file picker. It is a hidden `<input>` with no accessible name, so specs feed it with `setInputFiles`. */
 export const uploadFileInput = (page: Page): Locator => page.locator('input[type="file"]');
 
-/** The S3 client and bucket name of the `bucket` fixture. */
-type Bucket = { client: import('@aws-sdk/client-s3').S3Client; name: string };
+/** The S3 client and bucket names of the `bucket` fixture. */
+type Bucket = { client: import('@aws-sdk/client-s3').S3Client; name: string; privateName: string };
 
 /** A stored file as the database and the bucket hold it. */
 export interface StoredFile {
@@ -38,7 +38,7 @@ export function sizeLabel(bytes: number): string {
   return `${Number.parseFloat((bytes / 1024 ** unit).toFixed(1))} ${units[unit]}`;
 }
 
-/** The row of the file with this (test-unique) title, with its object read from the bucket. */
+/** The row of the file with this (test-unique) title, with its object read from the bucket the row names. */
 export async function storedFile(db: TestDb, bucket: Bucket, title: string): Promise<StoredFile> {
   const rows = await db
     .select()
@@ -47,7 +47,9 @@ export async function storedFile(db: TestDb, bucket: Bucket, title: string): Pro
   expect(rows, `one stored file titled ${title}`).toHaveLength(1);
   const row = rows[0]!;
   const key = `${row.ownerId}/${decodeURIComponent(row.url)}`;
-  const object = await bucket.client.send(new GetObjectCommand({ Bucket: bucket.name, Key: key }));
+  const object = await bucket.client.send(
+    new GetObjectCommand({ Bucket: row.inPrivateBucket ? bucket.privateName : bucket.name, Key: key }),
+  );
   return {
     id: row.id,
     title: row.title ?? '',
@@ -61,17 +63,17 @@ export async function storedFile(db: TestDb, bucket: Bucket, title: string): Pro
   };
 }
 
-/** Keys in the bucket under `<ownerId>/` that contain `fragment` (a name or title the upload would have used). */
+/** Keys in both buckets under `<ownerId>/` that contain `fragment` (a name or title the upload would have used). */
 export async function bucketKeysContaining(bucket: Bucket, ownerId: string, fragment: string): Promise<string[]> {
   const keys: string[] = [];
-  let token: string | undefined;
-  do {
-    const page = await bucket.client.send(
-      new ListObjectsV2Command({ Bucket: bucket.name, Prefix: `${ownerId}/`, ContinuationToken: token }),
-    );
-    keys.push(...(page.Contents ?? []).map((object) => object.Key ?? ''));
-    token = page.NextContinuationToken;
-  } while (token);
+  for (const Bucket of [bucket.name, bucket.privateName]) {
+    let token: string | undefined;
+    do {
+      const page = await bucket.client.send(new ListObjectsV2Command({ Bucket, Prefix: `${ownerId}/`, ContinuationToken: token }));
+      keys.push(...(page.Contents ?? []).map((object) => object.Key ?? ''));
+      token = page.NextContinuationToken;
+    } while (token);
+  }
   return keys.filter((key) => key.includes(fragment));
 }
 

@@ -120,6 +120,7 @@ describe.skipIf(!hasDatabase)('file delivery', () => {
       width: 200,
       height: 100,
       private: false,
+      inPrivateBucket: false,
     });
     createdRenditionIds.push(rendition.id);
     await touchRendition(rendition.id);

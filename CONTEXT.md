@@ -66,6 +66,12 @@ The full-screen view of one file, with the image on a stage and its details
 beside it. The thumbnail grows into it and back.
 _Avoid_: Lightbox, modal, viewer
 
+**Thumbnail**:
+The small still copy of an image that Files shows on its cards. Made when the
+image is stored; an image without one shows itself instead. The Preview's stage
+always shows the original.
+_Avoid_: Rendition, preview image
+
 **Snippet**:
 A piece of text or code a User saves and shares by link. The code calls the table
 and its routes `bin`, which is history, not vocabulary.

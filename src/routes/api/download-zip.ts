@@ -3,7 +3,7 @@ import { createFileRoute } from '@tanstack/react-router';
 import { z } from 'zod';
 import { listOwnedActiveFiles } from '@/db/queries/files';
 import { ForbiddenError, requireAuthenticatedUser } from '@/libs/rbac/guards';
-import { fileS3Key, getS3 } from '@/libs/S3Helper';
+import { fileLocation, getS3 } from '@/libs/S3Helper';
 
 const ZIP_FLAG_DATA_DESCRIPTOR = 0x0008;
 const ZIP_FLAG_UTF8 = 0x0800;
@@ -23,6 +23,8 @@ type DownloadFile = {
   title: string;
   size: number;
   updatedAt: Date;
+  ownerId: string;
+  inPrivateBucket: boolean;
 };
 
 type CentralDirectoryEntry = {
@@ -208,7 +210,7 @@ async function* bodyChunks(body: unknown): AsyncGenerator<Uint8Array> {
   }
 }
 
-function createZipStream(files: DownloadFile[], userId: string, signal: AbortSignal): ReadableStream<Uint8Array> {
+function createZipStream(files: DownloadFile[], signal: AbortSignal): ReadableStream<Uint8Array> {
   return new ReadableStream({
     async start(controller) {
       const encoder = new TextEncoder();
@@ -221,7 +223,7 @@ function createZipStream(files: DownloadFile[], userId: string, signal: AbortSig
         offset += chunk.length;
       };
 
-      const { client, bucket } = getS3();
+      const { client } = getS3();
       try {
         for (const file of files) {
           const fileName = encoder.encode(uniqueZipName(file, usedNames));
@@ -230,7 +232,7 @@ function createZipStream(files: DownloadFile[], userId: string, signal: AbortSig
           const localHeaderOffset = offset;
           enqueue(localFileHeader(fileName, file.updatedAt));
 
-          const object = await client.send(new GetObjectCommand({ Bucket: bucket, Key: fileS3Key(userId, file.url) }), {
+          const object = await client.send(new GetObjectCommand(fileLocation(file)), {
             abortSignal: signal,
           });
           if (!object.Body) throw new Error('Empty S3 response body');
@@ -305,7 +307,7 @@ async function handle(request: Request): Promise<Response> {
     return json({ error: 'Selected files are too large for one ZIP download' }, 413);
   }
 
-  return new Response(createZipStream(files, userId, request.signal), {
+  return new Response(createZipStream(files, request.signal), {
     headers: {
       'Content-Type': 'application/zip',
       'Content-Disposition': `attachment; filename="lunashare-${files.length}-files.zip"`,

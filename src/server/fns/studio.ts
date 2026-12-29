@@ -9,7 +9,7 @@ import {
 } from '@/db/queries/generations';
 import { getBudgetState, listActiveStudioCatalog } from '@/db/queries/studio';
 import type { JsonValue } from '@/db/schema/json';
-import { getPrivateSignedUrl } from '@/libs/S3Helper';
+import { getPrivateSignedUrl, mainBucketObject } from '@/libs/S3Helper';
 import type { StudioCatalogCategory } from '@/libs/studio/catalog';
 import { assertStudioEnabled, isStudioEnabled } from '@/libs/studio/config';
 import { readStudioFormData } from '@/libs/studio/form';
@@ -135,7 +135,9 @@ export const getStudioCatalog = createServerFn({ method: 'GET' })
               variables: template.variables,
               schema: model.schemaSnapshot.input,
               pricing: model.pricing,
-              previewUrls: await Promise.all(template.previewKeys.map((key) => getPrivateSignedUrl(key, STUDIO_PREVIEW_URL_TTL_SECONDS))),
+              previewUrls: await Promise.all(
+                template.previewKeys.map((key) => getPrivateSignedUrl(mainBucketObject(key), STUDIO_PREVIEW_URL_TTL_SECONDS)),
+              ),
             })),
           )),
         ],

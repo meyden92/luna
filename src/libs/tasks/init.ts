@@ -34,6 +34,22 @@ const DEFAULT_TASKS: DefaultTask[] = [
     args: [30],
   },
   {
+    name: 'move-files-to-private-bucket',
+    description: 'Moves private and deleted files that are still in the public bucket to the private one, once the Vault names it',
+    cronExpression: '0 2 * * *',
+    taskFunction: 'moveFilesToPrivateBucket',
+    timeout: 3600000,
+    maxRetries: 0,
+  },
+  {
+    name: 'create-thumbnails',
+    description: 'Creates the Thumbnail of every image that has none',
+    cronExpression: '30 2 * * *',
+    taskFunction: 'createThumbnails',
+    timeout: 3600000,
+    maxRetries: 0,
+  },
+  {
     name: UPDATE_YT_DLP_TASK_NAME,
     description: 'Updates the yt-dlp binary in place so Downloads survive Source changes without a redeploy (ADR 0007)',
     cronExpression: '0 4 * * *',

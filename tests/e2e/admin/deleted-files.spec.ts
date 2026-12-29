@@ -73,8 +73,8 @@ test('an admin restores one deleted file and purges the other, checked on the bu
   expect(await db.select({ id: file.id }).from(file).where(eq(file.id, purged!.id))).toHaveLength(0);
   const ownerId = await userIdOf(db, owner.email);
   expect(before.purged.key.startsWith(`${ownerId}/`)).toBe(true);
-  await expect(bucket.client.send(new HeadObjectCommand({ Bucket: bucket.name, Key: before.purged.key }))).rejects.toMatchObject({
-    name: 'NotFound',
-  });
+  for (const Bucket of [bucket.name, bucket.privateName]) {
+    await expect(bucket.client.send(new HeadObjectCommand({ Bucket, Key: before.purged.key }))).rejects.toMatchObject({ name: 'NotFound' });
+  }
   await bucket.client.send(new HeadObjectCommand({ Bucket: bucket.name, Key: before.restored.key }));
 });

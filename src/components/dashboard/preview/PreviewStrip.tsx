@@ -3,7 +3,7 @@ import { Check } from 'lucide-react';
 import { memo, useEffect, useRef } from 'react';
 import { getFileIcon } from '@/libs/utils';
 import styles from './PreviewStrip.module.css';
-import { isPreviewImage, type PreviewFile, previewFileUrl } from './preview-file';
+import { isPreviewImage, type PreviewFile, previewThumbnailUrl } from './preview-file';
 
 type PreviewStripProps = {
   files: readonly PreviewFile[];
@@ -43,7 +43,7 @@ const Thumbnail = memo(function Thumbnail({
       <div className={styles.frame}>
         {isPreviewImage(file.mimeType) ? (
           <img
-            src={previewFileUrl(file)}
+            src={previewThumbnailUrl(file)}
             alt={file.name}
             sizes="140px"
             loading="lazy"

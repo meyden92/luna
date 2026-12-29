@@ -190,6 +190,7 @@ export async function listGallery(ownerId: string, filters: GalleryFilters, hand
       tags: file.tags,
       url: file.url,
       private: file.private,
+      thumbnailKey: file.thumbnailKey,
       size: file.size,
       contentType: file.contentType,
       originalName: file.originalName,
@@ -217,6 +218,47 @@ export async function getOwnedFile(id: string, ownerId: string, handle: AuditHan
     .from(file)
     .where(and(eq(file.id, id), eq(file.ownerId, ownerId)));
   return row;
+}
+
+/** Where one file's objects are, in whatever state the file is. */
+export async function getStoredFile(id: string, handle: AuditHandle = db) {
+  const [row] = await handle
+    .select({
+      id: file.id,
+      ownerId: file.ownerId,
+      url: file.url,
+      thumbnailKey: file.thumbnailKey,
+      inPrivateBucket: file.inPrivateBucket,
+    })
+    .from(file)
+    .where(eq(file.id, id));
+  return row;
+}
+
+/** Records which bucket holds a file's objects. Unaudited: it follows from the audited change of privacy or deletion. */
+export async function setFileInPrivateBucket(id: string, inPrivateBucket: boolean, handle: AuditHandle = db): Promise<void> {
+  await handle.update(file).set({ inPrivateBucket }).where(eq(file.id, id));
+}
+
+/**
+ * Records a file's Thumbnail, or that it has none. False when the file was deleted, or its privacy
+ * or bucket changed, while the Thumbnail was made. Unaudited, a derived artifact.
+ */
+export async function setThumbnailKey(
+  {
+    id,
+    private: isPrivate,
+    inPrivateBucket,
+    thumbnailKey,
+  }: { id: string; private: boolean; inPrivateBucket: boolean; thumbnailKey: string | null },
+  handle: AuditHandle = db,
+): Promise<boolean> {
+  const updated = await handle
+    .update(file)
+    .set({ thumbnailKey })
+    .where(and(eq(file.id, id), eq(file.isDeleted, false), eq(file.private, isPrivate), eq(file.inPrivateBucket, inPrivateBucket)))
+    .returning({ id: file.id });
+  return updated.length > 0;
 }
 
 /** A file with its owner and optional folder — the dominant include shape. */
@@ -446,6 +488,7 @@ export async function createGeneratedFile(
     size: number;
     url: string;
     private: boolean;
+    inPrivateBucket: boolean;
     tags: string;
     title: string;
     contentType: string;

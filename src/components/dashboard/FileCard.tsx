@@ -2,8 +2,9 @@ import { Check, Copy, Link2, Lock, Maximize2, MoreHorizontal, Play } from 'lucid
 import * as React from 'react';
 import { FILE_DRAG_TYPE } from '@/components/dashboard/file-drag';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { fileUrl, thumbnailUrl } from '@/libs/file-urls';
 import { PREVIEW_MEDIA_ATTR } from '@/libs/preview-morph';
-import { cn, getCDNImage, getFileIcon } from '@/libs/utils';
+import { cn, getFileIcon } from '@/libs/utils';
 import type { GalleryFile } from '@/types/project';
 import styles from './FileCard.module.css';
 
@@ -69,7 +70,6 @@ const FileCard = React.memo(function FileCard({
   dragIds,
   renderMenu,
 }: FileCardProps) {
-  const directUrl = getCDNImage(`/${file.ownerId}/${file.url}`);
   const isImage = file.contentType.startsWith('image/');
   const isVideo = file.contentType.startsWith('video/');
   const duration = file.metadata?.duration ?? null;
@@ -123,7 +123,7 @@ const FileCard = React.memo(function FileCard({
       onAuxClick={(event) => {
         if (event.button !== 1) return;
         event.preventDefault();
-        window.open(directUrl, '_blank', 'noopener');
+        window.open(fileUrl(file), '_blank', 'noopener');
       }}
       draggable
       onDragStart={(event) => {
@@ -143,7 +143,7 @@ const FileCard = React.memo(function FileCard({
       >
         {isImage ? (
           <img
-            src={directUrl}
+            src={thumbnailUrl(file)}
             alt=""
             loading="lazy"
             decoding="async"

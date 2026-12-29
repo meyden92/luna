@@ -232,7 +232,7 @@ if (hasDatabase) {
     taskFunction: 'noop',
     createdBy: ownerId,
   });
-  await db.insert(M.flow).values({ id: fixture.flowId, name: `audit fixture ${runId}`, ownerId, triggerType: 'manual', graph: {} });
+  await db.insert(M.flow).values({ id: fixture.flowId, name: `audit fixture ${runId}`, ownerId, triggerType: 'upload', graph: {} });
   await db.insert(M.session).values({
     id: fixture.sessionId,
     token: `audit-test-token-${runId}`,
@@ -421,13 +421,13 @@ describe.skipIf(!hasDatabase)('audited models: sharing, automation and user data
 
   test('Flow is audited on create and update', async () => {
     const created = await M.flows.createOwnedFlow(
-      { name: `audit flow ${runId}`, ownerId, enabled: true, triggerType: 'manual', graph: {} },
+      { name: `audit flow ${runId}`, ownerId, enabled: true, triggerType: 'upload', graph: {} },
       ownerId,
     );
     await expectAudited('Flow', 'create', created.id);
 
     await M.flows.updateOwnedFlow(
-      { id: created.id, ownerId, name: 'audit flow 2', enabled: false, triggerType: 'manual', graph: {} },
+      { id: created.id, ownerId, name: 'audit flow 2', enabled: false, triggerType: 'upload', graph: {} },
       ownerId,
     );
     await expectAudited('Flow', 'update', created.id);

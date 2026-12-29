@@ -46,7 +46,7 @@ export async function dispatchFlowTrigger(triggerType: string, ownerId: string, 
   }
 }
 
-export async function runFlow(flowId: string, items: FlowItem[], triggeredBy = 'manual') {
+export async function runFlow(flowId: string, items: FlowItem[], triggeredBy: string) {
   const flow = await getFlow(flowId);
   if (!flow) throw new Error('Flow not found');
 

@@ -6,7 +6,7 @@ import { auditLog, rbacGroup, userGroupAssignment } from '../schema/admin';
 import { session, user } from '../schema/auth';
 import { file } from '../schema/files';
 import { containsInsensitive, equalsInsensitive, escapeLike } from './like';
-import { ensureGroupAssignment } from './rbac';
+import { assertActiveAdminRemains, ensureGroupAssignment, isUserAdmin } from './rbac';
 
 /**
  * Query module for the remaining administrative surfaces (issue #43): the audit
@@ -143,6 +143,11 @@ export function listRelatedAuditLogs(
     .where(and(eq(auditLog.model, model), eq(auditLog.recordId, recordId)))
     .orderBy(desc(auditLog.timestamp), desc(auditLog.id))
     .limit(limit);
+}
+
+export async function deleteAuditLogsBefore(cutoff: Date, handle: AuditHandle = db): Promise<number> {
+  const deleted = await handle.delete(auditLog).where(lt(auditLog.timestamp, cutoff));
+  return deleted.rowCount ?? 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -427,10 +432,15 @@ export async function updateUserStorageQuota(
  * (issue #13) — porting those rows across would be as wrong as dropping a real
  * one.
  */
-export async function softDeleteUserAccount({ id, banReason }: { id: string; banReason: string }, adminId: string | null) {
-  return db.transaction(async (tx) => {
+export async function softDeleteUserAccount(
+  { id, banReason }: { id: string; banReason: string },
+  adminId: string | null,
+  handle: AuditHandle = db,
+) {
+  return handle.transaction(async (tx) => {
     const before = await getUserById(id, tx);
     if (!before) throw new Error('User not found');
+    const wasAdmin = await isUserAdmin(id, tx);
 
     await tx.delete(session).where(eq(session.userId, id));
 
@@ -441,16 +451,23 @@ export async function softDeleteUserAccount({ id, banReason }: { id: string; ban
       .where(eq(user.id, id))
       .returning();
 
+    if (wasAdmin) await assertActiveAdminRemains(tx);
+
     if (after) await writeAuditLog(tx, { model: 'User', action: 'update', before, after, userId: adminId });
     return after;
   });
 }
 
 /** Bans an account and drops its sessions. Audited as a `User` update only. */
-export async function suspendUserAccount({ id, banReason }: { id: string; banReason: string }, adminId: string | null) {
-  return db.transaction(async (tx) => {
+export async function suspendUserAccount(
+  { id, banReason }: { id: string; banReason: string },
+  adminId: string | null,
+  handle: AuditHandle = db,
+) {
+  return handle.transaction(async (tx) => {
     const before = await getUserById(id, tx);
     if (!before) throw new Error('User not found');
+    const wasAdmin = await isUserAdmin(id, tx);
 
     const [after] = await tx
       .update(user)
@@ -459,6 +476,8 @@ export async function suspendUserAccount({ id, banReason }: { id: string; banRea
       .returning();
 
     await tx.delete(session).where(eq(session.userId, id));
+
+    if (wasAdmin) await assertActiveAdminRemains(tx);
 
     if (after) await writeAuditLog(tx, { model: 'User', action: 'update', before, after, userId: adminId });
     return after;
@@ -511,9 +530,11 @@ export async function listUserGroupIds({ userId, groupIds }: { userId: string; g
 export async function replaceUserGroupAssignments(
   { userId, groupIds }: { userId: string; groupIds: string[] },
   adminId: string | null,
+  handle: AuditHandle = db,
 ): Promise<void> {
-  await db.transaction(async (tx) => {
+  await handle.transaction(async (tx) => {
     const existing = await tx.select().from(userGroupAssignment).where(eq(userGroupAssignment.userId, userId));
+    const wasAdmin = await isUserAdmin(userId, tx);
 
     const wanted = new Set(groupIds);
     const removed = existing.filter((row) => !wanted.has(row.groupId));
@@ -537,6 +558,8 @@ export async function replaceUserGroupAssignments(
     for (const groupId of groupIds) {
       if (!held.has(groupId)) await ensureGroupAssignment({ userId, groupId }, adminId, tx);
     }
+
+    if (wasAdmin) await assertActiveAdminRemains(tx);
   });
 }
 

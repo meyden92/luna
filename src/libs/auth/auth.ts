@@ -22,6 +22,8 @@ const CLIENT_IP_HEADER = 'x-lunashare-client-ip';
  * `src/db/schema/auth.ts` is hand-owned and Drizzle Kit migrates it.
  */
 export const auth = betterAuth({
+  // These would take an admin away without the check that another one remains.
+  disabledPaths: ['/admin/ban-user', '/admin/update-user', '/admin/remove-user'],
   plugins: [
     adminPlugin(),
     usernamePlugin({

@@ -41,12 +41,3 @@ test('Sync Files analyses the bucket and reports its result without changing the
   expect(await rowsOf()).toBe(rowsBefore);
   expect(await datasetKeys()).toEqual(objectsBefore);
 });
-
-test('Test Upload is a placeholder page', async ({ adminPage }) => {
-  await adminPage.goto('/admin/tasks');
-  await adminPage.getByRole('link', { name: /Test Upload/ }).click();
-
-  await expect(adminPage).toHaveTitle('Test Upload | LunaShare');
-  await expect(adminPage.getByRole('heading', { name: 'Test Upload Page' })).toBeVisible();
-  await expect(adminPage.getByText('This is a placeholder for the test upload functionality.')).toBeVisible();
-});

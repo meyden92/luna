@@ -22,6 +22,7 @@ import { deleteFileObjects } from '@/libs/file-storage';
 import { ensureBaseGroups, ensureUserHasDefaultGroup, includeDefaultGroup } from '@/libs/rbac/default-group';
 import { ADMIN_GROUP_KEY, invalidateAuthorizationContext, USER_GROUP_KEY } from '@/libs/rbac/service';
 import { MAX_STORAGE_QUOTA_MIB } from '@/libs/storage-quota';
+import { UserFacingError } from '@/libs/user-facing-error';
 import { createUserSchema, resetUserPasswordSchema } from '@/schemas/credentials-schema';
 import { userIdFromCtx as adminIdFromCtx } from '@/server/middleware/context-helpers';
 import { appMiddleware } from '@/server/server-fn';
@@ -127,6 +128,9 @@ export const deleteAdminUser = createServerFn({ method: 'POST' })
     const adminId = adminIdFromCtx(context);
     if (adminId === data.id) throw new Error('You cannot delete your own account');
 
+    // Refuses the last active admin before any file is gone, and keeps the user from uploading meanwhile.
+    await suspendUserAccount({ id: data.id, banReason: DELETED_BAN_REASON }, adminId);
+
     const files = await listStoredFilesOfUser(data.id);
 
     if (files.length > 0) {
@@ -147,7 +151,10 @@ export const suspendUser = createServerFn({ method: 'POST' })
   .middleware(appMiddleware({ auth: 'admin' }))
   .validator(userIdSchema)
   .handler(async ({ data, context }) => {
-    await suspendUserAccount({ id: data.id, banReason: SUSPENDED_BAN_REASON }, adminIdFromCtx(context));
+    const adminId = adminIdFromCtx(context);
+    if (adminId === data.id) throw new UserFacingError('You cannot suspend your own account');
+
+    await suspendUserAccount({ id: data.id, banReason: SUSPENDED_BAN_REASON }, adminId);
     return { success: true };
   });
 

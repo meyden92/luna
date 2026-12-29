@@ -22,7 +22,6 @@ const ADMIN_BREADCRUMB_LINKS = {
   '/admin/tasks/deleted-files': '/admin/tasks/deleted-files',
   '/admin/tasks/logs': '/admin/tasks/logs',
   '/admin/tasks/sync-files': '/admin/tasks/sync-files',
-  '/admin/tasks/test-upload': '/admin/tasks/test-upload',
   '/admin/users': '/admin/users',
 } as const satisfies Partial<Record<AdminRouteTo, AdminRouteTo>>;
 

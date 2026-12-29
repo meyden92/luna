@@ -12,10 +12,8 @@ import {
   MAX_TAGS_PER_STEP,
   type StepNode,
   TRIGGER_LABELS,
-  TRIGGER_TYPES,
-  type TriggerType,
 } from '@/libs/flows/linear-flow';
-import { QUESTION_MAX_LENGTH } from '@/schemas/flow-schema';
+import { QUESTION_MAX_LENGTH, TRIGGER_TYPES, type TriggerType } from '@/schemas/flow-schema';
 import styles from './StepFields.module.css';
 
 type FolderOption = { id: string; name: string };

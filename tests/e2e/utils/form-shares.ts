@@ -24,9 +24,8 @@ function encryptFieldValue(plaintext: string, base64Key: string): string {
 }
 
 /**
- * Creates a form share owned by a fixture user and returns its id. No screen creates a share (the builder dialog
- * is not mounted anywhere), so this writes the rows `createFormShare` would, with the sensitive values encrypted
- * under the stack's `FORM_FIELD_ENCRYPTION_KEY`. `expiresAt` is absolute; `maxViews` limits claims.
+ * Creates a form share owned by a fixture user and returns its id. It writes the rows `createFormShare` would,
+ * with the sensitive values encrypted under the stack's `FORM_FIELD_ENCRYPTION_KEY`. `expiresAt` is absolute; `maxViews` limits claims.
  */
 export async function seedFormShare(
   db: TestDb,

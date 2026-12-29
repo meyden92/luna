@@ -1,5 +1,5 @@
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { and, count, desc, eq, gte, isNull, lte, ne, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gte, lte, ne, sql } from 'drizzle-orm';
 import type { Locale } from '@/libs/locales';
 import { type AuditHandle, writeAuditLog } from '../audit';
 import { db } from '../client';
@@ -7,6 +7,7 @@ import * as schema from '../schema';
 import { account, token, user } from '../schema/auth';
 import { file } from '../schema/files';
 import { getPlatformSettings } from './platform-settings';
+import { isActiveUser } from './rbac';
 
 /**
  * Query module for authentication, user profiles and API tokens (issue #36).
@@ -283,14 +284,7 @@ export async function validateTokenKey(key: string, handle: AuditHandle = db): P
     .select()
     .from(token)
     .innerJoin(user, eq(user.id, token.userId))
-    .where(
-      and(
-        eq(token.key, normaliseTokenKey(key)),
-        eq(token.enabled, true),
-        eq(user.isDeleted, false),
-        or(isNull(user.banned), eq(user.banned, false), lte(user.banExpires, new Date())),
-      ),
-    );
+    .where(and(eq(token.key, normaliseTokenKey(key)), eq(token.enabled, true), isActiveUser()));
   return row ? { ...row.token, user: row.user } : undefined;
 }
 

@@ -3,7 +3,7 @@ import { type Browser, expect, type Page } from '@playwright/test';
 import { formatSize } from '../../../src/libs/utils';
 import { test } from '../fixtures/test';
 import { clientIpHeader, type FixtureUser } from '../fixtures/users';
-import { createUserThroughAdmin, signedInDevice, throwawayUser, userIdOf } from '../utils/admin-users';
+import { createUserThroughAdmin, signedInDevice, throwawayAdmin, throwawayUser, userIdOf } from '../utils/admin-users';
 import { clickUntil, openAccountMenu, untilHydrated } from '../utils/hydration';
 import { openCardMenu, openOwnFiles, uniquePrefix, uploadOwnFiles } from '../utils/own-files';
 import { bucketKeysContaining } from '../utils/uploads';
@@ -193,6 +193,20 @@ test('suspending refuses sign-in and ends the open session; reactivating restore
   await expect(adminPage.getByRole('button', { name: 'Suspend Account' })).toBeVisible();
 
   expect(await signInStatus(browser, account.username, account.password)).toBe(200);
+});
+
+test('an admin cannot suspend their own account and stays signed in', async ({ adminPage, browser, db }) => {
+  const { page: ownPage, id } = await throwawayAdmin(adminPage, browser, db, 'self-suspend');
+  await ownPage.goto(`/admin/users/${id}`);
+
+  const confirm = ownPage.getByRole('dialog', { name: 'Suspend User' });
+  await clickUntil(ownPage.getByRole('button', { name: 'Suspend Account' }), confirm);
+  await confirm.getByRole('button', { name: 'Confirm' }).click();
+  await expect(ownPage.getByText('You cannot suspend your own account')).toBeVisible();
+
+  await ownPage.reload();
+  await expect(ownPage).toHaveURL(new RegExp(`/admin/users/${id}`));
+  await expect(ownPage.getByRole('button', { name: 'Suspend Account' })).toBeVisible();
 });
 
 test('deleting a user removes it from the list, deletes its files, the recycle bin included, and refuses its sign-in', async ({

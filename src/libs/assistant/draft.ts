@@ -1,7 +1,7 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { z } from 'zod';
-import { incompleteReason, type StepNode, type TriggerType, toFlowGraph } from '@/libs/flows/linear-flow';
+import { incompleteReason, isTriggerType, type StepNode, toFlowGraph } from '@/libs/flows/linear-flow';
 import {
   conditionNodeSchema,
   createFlowSchema,
@@ -11,14 +11,13 @@ import {
   QUESTION_MAX_LENGTH,
   questionNodeSchema,
   routeNodeSchema,
+  TRIGGER_TYPES,
+  type TriggerType,
   tagNodeSchema,
 } from '@/schemas/flow-schema';
 import { replyText, structuredRequest } from './request';
 
 /** The draft call: one sentence in, an Automation or the problems that stop one out. Only the sentence and the User's folder names and ids go to the vendor. */
-
-/** The triggers that fire for an Automation, so the only ones a written one may use. */
-const DRAFT_TRIGGERS = ['upload', 'analysed'] as const satisfies readonly TriggerType[];
 
 const WITHOUT_PLACE = { id: true, position: true } as const;
 
@@ -27,7 +26,7 @@ const draftReplySchema = z.object({
   automation: z
     .object({
       name: z.string(),
-      triggerType: z.enum(DRAFT_TRIGGERS),
+      triggerType: z.enum(TRIGGER_TYPES),
       steps: z.array(
         z.discriminatedUnion('type', [
           conditionNodeSchema.omit(WITHOUT_PLACE),
@@ -102,10 +101,6 @@ export function draftFromReply(message: Anthropic.Message): DraftReply {
 
 export type CheckedDraft = { name: string; triggerType: TriggerType; graph: FlowGraph } | { problems: string[] };
 
-function isDraftTrigger(value: string): value is (typeof DRAFT_TRIGGERS)[number] {
-  return (DRAFT_TRIGGERS as readonly string[]).includes(value);
-}
-
 /**
  * Holds the reply to what the builder itself would store: a trigger that fires,
  * known steps, only `folderIds` (the User's own) as folders, and nothing left
@@ -118,7 +113,7 @@ export function checkDraft(reply: DraftReply, folderIds: readonly string[]): Che
   if (!automation) return { problems: ['The Assistant wrote no Automation for this sentence.'] };
 
   const problems: string[] = [];
-  const triggerType = isDraftTrigger(automation.triggerType) ? automation.triggerType : null;
+  const triggerType = isTriggerType(automation.triggerType) ? automation.triggerType : null;
   if (!triggerType) problems.push('An Automation from a sentence can only start when a file is uploaded or analysed.');
 
   const steps: StepNode[] = [];

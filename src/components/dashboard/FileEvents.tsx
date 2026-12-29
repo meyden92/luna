@@ -15,9 +15,11 @@ export function FileEvents() {
   useEffect(() => {
     const source = new EventSource('/api/files/events');
 
-    // Events missed while disconnected are not replayed: catch up from the server.
+    // Events missed while disconnected are not replayed: catch up from the server. The stream opens while the
+    // screen is still loading, so a running fetch is left alone: cancelling the Preview's request for the next
+    // page would lose it, as the Preview asks only once per position.
     source.onopen = () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.gallery.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.gallery.all }, { cancelRefetch: false });
     };
 
     source.onmessage = (message: MessageEvent<string>) => {

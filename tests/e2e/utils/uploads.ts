@@ -231,3 +231,18 @@ export function declaredLengthPost(
     req.flushHeaders();
   });
 }
+
+/** Starts a ShareX upload without a Token whose body stops after its first bytes. `sent` resolves once those are on the wire. */
+export function stalledSharexPost(baseURL: string): { sent: Promise<void>; abort: () => void } {
+  const base = new URL(baseURL);
+  const req = httpRequest({
+    host: base.hostname,
+    port: base.port,
+    path: '/api/upload/sharex',
+    method: 'POST',
+    headers: { 'Content-Type': 'multipart/form-data; boundary=stalled', 'Content-Length': '500000', ...clientIpHeader() },
+  });
+  // Aborting surfaces as a socket error.
+  req.on('error', () => undefined);
+  return { sent: new Promise((resolve) => req.write('--stalled\r\n', () => resolve())), abort: () => req.destroy() };
+}

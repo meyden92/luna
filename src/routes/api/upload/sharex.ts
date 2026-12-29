@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router';
 import { getPlatformSettings } from '@/db/queries/platform-settings';
 import { checkScopedRateLimit, retryAfterSeconds } from '@/libs/api/rate-limit';
 import { validateTokenKey } from '@/libs/auth/token-auth';
-import { UnauthorizedError } from '@/libs/rbac/guards';
+import { peekMultipartToken } from '@/libs/multipart-token';
 import { storeSharexUpload } from '@/libs/sharex-upload';
 import { trackWork } from '@/libs/shutdown';
 
@@ -28,25 +28,29 @@ function json(data: unknown, status = 200): Response {
   });
 }
 
-async function authenticateTokenFromForm(formData: FormData, headers: Headers) {
-  const authHeader = headers.get('authorization');
-  let key: string | null = null;
-  if (authHeader?.startsWith('Bearer ')) key = authHeader.slice(7);
-  else key = formData.get('token')?.toString() || null;
-
-  if (!key) throw new UnauthorizedError('Missing authentication token');
-
-  const tokenRecord = await validateTokenKey(key);
-  if (!tokenRecord) throw new UnauthorizedError('Invalid token');
-  return { user: { id: tokenRecord.user.id, email: tokenRecord.user.email }, tokenRecord };
-}
-
 async function handle(request: Request): Promise<Response> {
   const { sharexMaxUploadMib, sharexUploadConcurrency } = await getPlatformSettings();
   const maxUploadBytes = sharexMaxUploadMib * 1024 * 1024;
   const contentLength = Number(request.headers.get('content-length') ?? 0);
   if (contentLength > maxUploadBytes + MULTIPART_OVERHEAD_BYTES) {
     return json({ error: 'File too large', code: 'PAYLOAD_TOO_LARGE' }, 413);
+  }
+
+  // A request must not take an upload slot or have its file read before its Token is known to be valid.
+  const authHeader = request.headers.get('authorization');
+  const { token: key, body } = authHeader?.startsWith('Bearer ')
+    ? { token: authHeader.slice(7), body: request.body }
+    : await peekMultipartToken(request);
+  if (!key) return json({ error: 'Missing authentication token', code: 'UNAUTHORIZED' }, 401);
+  const tokenRecord = await validateTokenKey(key);
+  if (!tokenRecord) return json({ error: 'Invalid token', code: 'UNAUTHORIZED' }, 401);
+
+  const rl = checkScopedRateLimit('uploadSharex', tokenRecord.user.id);
+  if (!rl.allowed) {
+    return new Response(JSON.stringify({ error: 'Too many requests', code: 'RATE_LIMITED' }), {
+      status: 429,
+      headers: { 'Content-Type': 'application/json', 'Retry-After': retryAfterSeconds(rl.retryAfterMs) },
+    });
   }
 
   if (!tryAcquireUploadSlot(sharexUploadConcurrency)) {
@@ -57,49 +61,25 @@ async function handle(request: Request): Promise<Response> {
   }
 
   try {
-    return await handleWithUploadSlot(request, maxUploadBytes);
+    let formData: FormData;
+    try {
+      formData = await new Response(body, { headers: { 'Content-Type': request.headers.get('content-type') ?? '' } }).formData();
+    } catch {
+      return json({ error: 'Invalid form data', code: 'VALIDATION_FAILED' }, 400);
+    }
+
+    const file = formData.get('file') as File | null;
+    if (!file) {
+      return json({ error: 'Missing required fields', code: 'VALIDATION_FAILED' }, 400);
+    }
+    if (file.size > maxUploadBytes) {
+      return json({ error: 'File too large', code: 'PAYLOAD_TOO_LARGE' }, 413);
+    }
+
+    return await storeSharexUpload(tokenRecord.user.id, tokenRecord, file);
   } finally {
     releaseUploadSlot();
   }
-}
-
-async function handleWithUploadSlot(request: Request, maxUploadBytes: number): Promise<Response> {
-  let formData: FormData;
-  try {
-    formData = await request.formData();
-  } catch {
-    return json({ error: 'Invalid form data', code: 'VALIDATION_FAILED' }, 400);
-  }
-
-  let auth: Awaited<ReturnType<typeof authenticateTokenFromForm>>;
-  try {
-    auth = await authenticateTokenFromForm(formData, request.headers);
-  } catch (err) {
-    if (err instanceof UnauthorizedError) {
-      return json({ error: err.message, code: 'UNAUTHORIZED' }, 401);
-    }
-    throw err;
-  }
-
-  const { user, tokenRecord } = auth;
-
-  const rl = checkScopedRateLimit('uploadSharex', user.id);
-  if (!rl.allowed) {
-    return new Response(JSON.stringify({ error: 'Too many requests', code: 'RATE_LIMITED' }), {
-      status: 429,
-      headers: { 'Content-Type': 'application/json', 'Retry-After': retryAfterSeconds(rl.retryAfterMs) },
-    });
-  }
-
-  const file = formData.get('file') as File | null;
-  if (!file) {
-    return json({ error: 'Missing required fields', code: 'VALIDATION_FAILED' }, 400);
-  }
-  if (file.size > maxUploadBytes) {
-    return json({ error: 'File too large', code: 'PAYLOAD_TOO_LARGE' }, 413);
-  }
-
-  return storeSharexUpload(user.id, tokenRecord, file);
 }
 
 export const Route = createFileRoute('/api/upload/sharex')({

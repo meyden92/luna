@@ -64,9 +64,10 @@ function sharexConfig(key: string, origin: string) {
     RequestURL: new URL(SHAREX_UPLOAD_PATH, origin).toString(),
     Body: 'MultipartFormData',
     Arguments: {
+      // First, because the upload route looks for it only in the first part of the request.
+      token: key,
       filename: '$filename$',
       text: '$input$',
-      token: key,
     },
     FileFormName: 'file',
     URL: '$json:data.link$',

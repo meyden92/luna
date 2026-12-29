@@ -47,8 +47,7 @@ export function normaliseEmail(email: string): string {
 /**
  * The stored form of an API token key. Keys are 256 random bits, so a plain
  * SHA-256 cannot be guessed back and keeps the lookup an indexed equality.
- * Lower-cased first, so a client may present its key in any case; the migration
- * that hashed the existing keys computes the same value in SQL.
+ * Lower-cased first, so a client may present its key in any case.
  */
 export function hashTokenKey(key: string): string {
   return createHash('sha256').update(key.toLowerCase()).digest('hex');
@@ -191,7 +190,7 @@ export function listUserTokens(userId: string, handle: AuditHandle = db) {
 
 /**
  * Creates an API token. Audited — issuing a credential is a deliberate act —
- * but `audit.ts` redacts the key's hash from both snapshots (issue #27). Only
+ * but `audit.ts` redacts the key's hash from both snapshots. Only
  * the hash is stored: the caller has to hand `key` to the user, once.
  */
 export async function createUserToken(

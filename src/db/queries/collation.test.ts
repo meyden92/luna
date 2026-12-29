@@ -182,7 +182,7 @@ describe.skipIf(!hasDatabase)('identity lookups', () => {
     const key = `${runId}${runId}`.slice(0, 64);
     const created = await M.auth.createUserToken({ name: `collation ${runId}`, key: key.toUpperCase(), userId: ownerId }, ownerId);
 
-    // Hashed by Postgres, as the migration did with the keys that existed before it.
+    // The expected hash comes from Postgres, by the expression of the `token_key_hash` migration.
     const [stored] = await db
       .select({
         keyHash: M.token.keyHash,

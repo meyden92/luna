@@ -1,5 +1,6 @@
 import { parseCronExpression } from 'cron-schedule';
 import { TimerBasedCronScheduler as scheduler } from 'cron-schedule/schedulers/timer-based.js';
+import { waitFor } from '@/libs/abort';
 import { createLogger, withLogContext } from '@/libs/logger';
 import { shutdownSignal, trackWork } from '@/libs/shutdown';
 import type { DatabaseTask, TaskExecutionContext, TaskExecutionResult, TaskWithStatus, TriggerType } from '@/types/tasks';
@@ -305,7 +306,8 @@ export class TaskManager {
 
       const retryDelay = Math.min(2 ** currentTask.retryCount * RETRY_BASE_DELAY_MS, RETRY_MAX_DELAY_MS);
       log.info('Retrying a Task', { task: currentTask.name, delayMs: retryDelay });
-      await new Promise<void>((resolve) => setTimeout(resolve, retryDelay));
+      // A shutdown ends the wait early; the check below then gives the retry up.
+      await waitFor(retryDelay, shutdownSignal).catch(() => undefined);
 
       if (shutdownSignal.aborted) {
         return result;

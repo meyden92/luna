@@ -26,8 +26,8 @@ import { ensureGroupAssignment } from './rbac';
  * lower-case one — verified against the four migrated users, where it reorders
  * the admin list. `lower()` restores the old order (issue #23).
  *
- * Only applied to columns that actually hold mixed case: `user.email` and
- * `token.key` are lower-cased by the data migration, and `rbac_group.key`,
+ * Only applied to columns that actually hold mixed case: `user.email` is
+ * lower-cased by the data migration, and `rbac_group.key`,
  * `user.role` and `audit_log.model` hold fixed lower-case or PascalCase
  * vocabularies, so none of them has a case boundary to sort across.
  */

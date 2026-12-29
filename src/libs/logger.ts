@@ -10,7 +10,11 @@ type LogFields = Record<string, unknown>;
 /** What every line logged inside a `withLogContext` callback carries. */
 type LogContext = { requestId?: string; task?: string };
 
-const context = new AsyncLocalStorage<LogContext>();
+// On globalThis because Nitro plugins and routes load separate instances of this
+// module, and an object created by one (the TaskManager) logs for both.
+const registry = globalThis as typeof globalThis & { __lunashareLogContext?: AsyncLocalStorage<LogContext> };
+registry.__lunashareLogContext ??= new AsyncLocalStorage();
+const context = registry.__lunashareLogContext;
 
 /** Runs `callback`, and everything it starts, with `value` on each of its log lines instead of the surrounding context. */
 export function withLogContext<T>(value: LogContext, callback: () => T): T {

@@ -1,6 +1,6 @@
 import { definePlugin } from 'nitro';
 import { createLogger } from '@/libs/logger';
-import { beginShutdown, drainWork } from '@/libs/shutdown';
+import { beginShutdown, drainWork, shutdownSignal, trackedWorkCount } from '@/libs/shutdown';
 
 const log = createLogger('shutdown');
 
@@ -18,20 +18,21 @@ export default definePlugin((nitroApp) => {
   // Read by srvx, which starts serving after the plugins have run.
   process.env.SERVER_SHUTDOWN_TIMEOUT ??= String(REQUEST_GRACE_SECONDS);
 
-  let deadline = 0;
   const begin = (signal: NodeJS.Signals) => {
-    if (deadline) return;
-    deadline = Date.now() + SHUTDOWN_LIMIT_MS;
+    if (shutdownSignal.aborted) return;
     log.info('Shutting down', { signal });
     beginShutdown();
+    setTimeout(() => {
+      log.warn('Stopping before everything finished', { backgroundWork: trackedWorkCount() });
+      process.exit(0);
+    }, SHUTDOWN_LIMIT_MS);
   };
   process.on('SIGTERM', begin);
   process.on('SIGINT', begin);
 
   nitroApp.hooks.hook('close', async () => {
-    const unfinished = await drainWork(Math.max(deadline - Date.now(), 0));
-    if (unfinished > 0) log.warn('Stopping with background work still running', { unfinished });
-    else log.info('Shut down');
+    await drainWork();
+    log.info('Shut down');
     process.exit(0);
   });
 });

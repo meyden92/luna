@@ -74,7 +74,7 @@ describe.skipIf(!hasDatabase)('encrypted form-share field round-trip', () => {
       .from(auditLog)
       .where(eq(auditLog.recordId, shareId as string));
     expect(rows.length).toBeGreaterThan(0);
-    // `Token.key` has explicit redaction; a form-share value is already
+    // `Token.keyHash` has explicit redaction; a form-share value is already
     // ciphertext, so what must not appear is the PLAINTEXT.
     expect(JSON.stringify(rows)).not.toContain('café');
   });

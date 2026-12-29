@@ -25,6 +25,7 @@ const CLIENT_IP_HEADER = 'x-lunashare-client-ip';
  * `src/db/schema/auth.ts` is hand-owned and Drizzle Kit migrates it.
  */
 export const auth = betterAuth({
+  logger: { log: (level, message, ...details) => log[level](message, details.length > 0 ? { details } : undefined) },
   plugins: [
     adminPlugin(),
     usernamePlugin({

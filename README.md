@@ -189,7 +189,8 @@ open requests get 20 seconds, and the whole shutdown, with Automations, Analyses
 and Tasks, takes at most 25. Give the container at least 30 seconds before it is
 killed (`stop_grace_period`; Docker's default is 10).
 
-Production logs are one JSON object per line. `requestId` ties the lines of one
+In production the app logs one JSON object per line; the framework adds a few
+plain ones, such as the countdown while stopping. `requestId` ties the lines of one
 request together, background work it started included, and is sent to the client
 as `X-Request-Id`.
 

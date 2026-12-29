@@ -23,15 +23,11 @@ export function trackWork<T>(work: Promise<T>): Promise<T> {
   return work;
 }
 
-/** Waits for tracked work, including work it starts meanwhile. Resolves to how much was still running after `timeoutMs`. */
-export async function drainWork(timeoutMs: number): Promise<number> {
-  let expired = false;
-  const timeout = new Promise<void>((resolve) => {
-    setTimeout(() => {
-      expired = true;
-      resolve();
-    }, timeoutMs).unref();
-  });
-  while (state.work.size > 0 && !expired) await Promise.race([Promise.allSettled(state.work), timeout]);
+/** Resolves once no tracked work is left, including work it starts meanwhile. */
+export async function drainWork(): Promise<void> {
+  while (state.work.size > 0) await Promise.allSettled(state.work);
+}
+
+export function trackedWorkCount(): number {
   return state.work.size;
 }

@@ -122,11 +122,17 @@ the Vault while the environment still sets it, so a running instance moves over
 without losing storage: store each value, then remove the variable from the
 environment and restart.
 
+The main bucket (or the CDN in front of it) and the private bucket must allow
+cross-origin `GET` requests from the app's origin (CORS): the 3D viewer, the
+audio player and the image beautifier read files from there in the browser.
+Without it 3D models show only an icon and the download and get no Thumbnail,
+audio does not play in the player, and the beautifier cannot load stored images.
+
 Private and deleted files belong in a bucket of their own:
 
 1. Create a second bucket with **no** public access and no CDN domain, readable
-   and writable with the same key pair, and allow cross-origin `GET` from the
-   app's origin (CORS), as on the main bucket.
+   and writable with the same key pair, and set the same CORS rule on it as
+   above.
 2. Set it as **Private bucket** (`AWS_PRIVATE_BUCKET_NAME`) in the Vault. From
    then on new private files go there, and changing a file's visibility or
    deleting it moves it.

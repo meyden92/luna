@@ -202,7 +202,7 @@ test.describe('a 3D model on the stage', () => {
 
     await workerPage.mouse.click(onModel.x, onModel.y);
     await expectModelTurns(workerPage);
-    // Let go beside the model.
+    // Let go beside the 3D model.
     await workerPage.mouse.move(onModel.x, onModel.y);
     await workerPage.mouse.down();
     await workerPage.mouse.move(beside.x, beside.y, { steps: 5 });

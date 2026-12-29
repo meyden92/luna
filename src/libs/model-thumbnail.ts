@@ -24,7 +24,7 @@ function assertOnPage(viewer: ModelViewerElement): void {
 export async function takeModelThumbnail(viewer: ModelViewerElement): Promise<Blob> {
   assertOnPage(viewer);
   const viewerClass = viewer.constructor as typeof ModelViewerElement;
-  // A model that loads slowly is already turning when it appears.
+  // A 3D model that loads slowly is already turning when it appears.
   viewer.autoRotate = false;
   // Not `cameraControls`: switching that off during a drag leaves the 3D model stuck for every later one.
   viewer.inputSensitivity = 0;
@@ -49,7 +49,8 @@ export async function takeModelThumbnail(viewer: ModelViewerElement): Promise<Bl
   } finally {
     takesInProgress--;
     if (takesInProgress === 0) viewerClass.minimumRenderScale = DEFAULT_MINIMUM_RENDER_SCALE;
-    // What `ModelViewer` sets, not what was read before: a second call for the same viewer would read the held values.
+    // The defaults of `<model-viewer>`, and the turning `ModelViewer` asks for, not what was read before:
+    // a second call for the same viewer would read the held values.
     viewer.inputSensitivity = 1;
     viewer.disableTap = false;
     viewer.autoRotate = true;

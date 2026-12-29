@@ -70,7 +70,7 @@ export function UploadSheetProvider({ children }: { children: React.ReactNode })
   const [copyLink, setCopyLink] = React.useState(true);
   const [busy, setBusy] = React.useState(false);
   const [dragging, setDragging] = React.useState(false);
-  const [untakenModels, setUntakenModels] = React.useState<readonly UploadedModel[]>([]);
+  const [modelsAwaitingThumbnail, setModelsAwaitingThumbnail] = React.useState<readonly UploadedModel[]>([]);
 
   // The folder Files currently has open, remembered so the next upload defaults
   // to it. A ref because Files writes it from an effect and nothing re-renders
@@ -264,7 +264,7 @@ export function UploadSheetProvider({ children }: { children: React.ReactNode })
     const models = results.flatMap(({ item, file }) =>
       file && isModel3d(file.contentType) && !file.thumbnailKey ? [{ id: file.id, file: item.file }] : [],
     );
-    setUntakenModels((current) => [...current, ...models]);
+    setModelsAwaitingThumbnail((current) => [...current, ...models]);
 
     if (failed.length === 0) {
       toast.success(copied ? 'Uploaded · link copied' : `Uploaded ${uploaded.length} ${uploaded.length === 1 ? 'file' : 'files'}`);
@@ -285,7 +285,7 @@ export function UploadSheetProvider({ children }: { children: React.ReactNode })
   );
 
   // One at a time, which keeps a batch from loading several large 3D models at once.
-  const [nextModel] = untakenModels;
+  const [nextModel] = modelsAwaitingThumbnail;
 
   return (
     <UploadSheetContext.Provider value={api}>
@@ -318,7 +318,7 @@ export function UploadSheetProvider({ children }: { children: React.ReactNode })
           key={nextModel.id}
           fileId={nextModel.id}
           file={nextModel.file}
-          onDone={() => setUntakenModels((current) => current.filter((model) => model.id !== nextModel.id))}
+          onDone={() => setModelsAwaitingThumbnail((current) => current.filter((model) => model.id !== nextModel.id))}
         />
       )}
 

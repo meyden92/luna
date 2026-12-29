@@ -37,6 +37,14 @@ const DEFAULT_TASKS: DefaultTask[] = [
     args: [30],
   },
   {
+    name: 'prune-audit-log',
+    description: 'Deletes audit log entries older than one year',
+    cronExpression: '30 3 * * *',
+    taskFunction: 'pruneAuditLog',
+    timeout: 300000,
+    maxRetries: 3,
+  },
+  {
     name: 'move-files-to-private-bucket',
     description: 'Moves private and deleted files that are still in the public bucket to the private one, once the Vault names it',
     cronExpression: '0 2 * * *',

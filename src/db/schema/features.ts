@@ -1,4 +1,4 @@
-import { boolean, index, integer, pgTable, text, timestamp, varchar } from 'drizzle-orm/pg-core';
+import { bigint, boolean, index, integer, pgTable, text, timestamp, varchar } from 'drizzle-orm/pg-core';
 
 import { user } from './auth';
 
@@ -47,7 +47,8 @@ export const formShare = pgTable(
     ownerId: text('owner_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
-    expiresInMs: integer('expires_in_ms'),
+    // 30 days in milliseconds does not fit a 32-bit integer.
+    expiresInMs: bigint('expires_in_ms', { mode: 'number' }),
   },
   (t) => [index('form_share_ownerId_idx').on(t.ownerId), index('form_share_expiresAt_idx').on(t.expiresAt)],
 );

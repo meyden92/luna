@@ -26,6 +26,8 @@ const CLIENT_IP_HEADER = 'x-lunashare-client-ip';
  */
 export const auth = betterAuth({
   logger: { log: (level, message, ...details) => log[level](message, details.length > 0 ? { details } : undefined) },
+  // These would take an admin away without the check that another one remains.
+  disabledPaths: ['/admin/ban-user', '/admin/update-user', '/admin/remove-user'],
   plugins: [
     adminPlugin(),
     usernamePlugin({

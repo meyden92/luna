@@ -18,7 +18,8 @@ against.
 
 There is no HTTP surface for either operation, so nothing can be driven from a
 browser without passing the RBAC check first. The cost is that Better-Auth's
-admin endpoints stay mounted and unused; if one is ever wanted, its authorisation
+admin endpoints stay mounted and unused, except those that ban, change or remove a
+User, which are switched off; if one is ever wanted, its authorisation
 has to be reconciled with RBAC first rather than adopted as-is.
 
 _Decided 2026-08-24 · deme_

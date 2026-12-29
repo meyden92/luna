@@ -1,11 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Clock, Copy, Eye, Loader2, Trash2 } from 'lucide-react';
+import { Check, Clock, Copy, Eye, Loader2, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useAppMutation } from '@/hooks/use-app-mutation';
 import { queryKeys } from '@/libs/query-keys';
 import { deleteFormShare, listFormShares } from '@/server/fns/form-shares';
+import { FormBuilderDialog } from './FormBuilderDialog';
 import styles from './FormSharesListDialog.module.css';
 
 const SHARE_STATUS_LABEL: Record<'active' | 'expired' | 'pending', string> = {
@@ -102,6 +103,7 @@ function ShareRow({ share, onDeleted }: { share: FormShareItem; onDeleted: () =>
 
 export function FormSharesListDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const queryClient = useQueryClient();
+  const [builderOpen, setBuilderOpen] = useState(false);
 
   const { data, isLoading } = useQuery({
     queryKey: queryKeys.formShares.all,
@@ -141,6 +143,17 @@ export function FormSharesListDialog({ open, onOpenChange }: { open: boolean; on
             ))
           )}
         </div>
+
+        <DialogFooter>
+          <Button onClick={() => setBuilderOpen(true)}>
+            <Plus />
+            New form share
+          </Button>
+        </DialogFooter>
+        <FormBuilderDialog
+          open={builderOpen}
+          onOpenChange={setBuilderOpen}
+        />
       </DialogContent>
     </Dialog>
   );

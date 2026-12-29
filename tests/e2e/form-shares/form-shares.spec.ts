@@ -8,14 +8,40 @@ import { seedFormShare } from '../utils/form-shares';
 import { clickUntil } from '../utils/hydration';
 
 // Form shares: a User sends sensitive values through a link, the recipient (no account) claims it and reveals them.
-// No screen creates a share (the builder dialog is not mounted anywhere), so shares are seeded with
-// `seedFormShare`; everything after that is observed in the browser.
 //
 // The public claim limit (30 per minute) is keyed on the client address. Every context a test opens sends the same
 // one (the `extraHTTPHeaders` fixture), so the rate-limit test's visitor is refused too, and no other test is.
 
 const MASKED = '•'.repeat(12);
 const unique = (label: string) => `${label}-${randomBytes(3).toString('hex')}`;
+
+test('a User creates a form share in the builder and a recipient opens its link', async ({ workerPage, page, db }) => {
+  const title = unique('Built login');
+  const secret = `s3cret-${randomBytes(6).toString('hex')}`;
+
+  await workerPage.goto('/dashboard');
+  const list = workerPage.getByRole('dialog', { name: 'My Form Shares' });
+  await clickUntil(workerPage.getByRole('button', { name: 'Form shares' }), list);
+  await list.getByRole('button', { name: 'New form share' }).click();
+
+  const builder = workerPage.getByRole('dialog', { name: 'Share Form Data' });
+  await builder.getByPlaceholder('e.g., Server Credentials, API Keys...').fill(title);
+  await builder.getByPlaceholder('Label').fill('Password');
+  await builder.getByPlaceholder('Value').fill(secret);
+  await builder.getByRole('switch').click();
+  await builder.getByRole('combobox').last().click();
+  await workerPage.getByRole('option', { name: '30 days' }).click();
+  await builder.getByRole('button', { name: 'Create & Copy Link' }).click();
+  await expect(builder).toBeHidden();
+  await expect(list.getByText(title)).toBeVisible();
+
+  const [share] = await db.select({ id: formShare.id }).from(formShare).where(eq(formShare.title, title));
+  const response = await page.goto(`/form/${share!.id}`);
+  expect(await response!.text()).not.toContain(secret);
+  await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
+  await page.getByRole('button', { name: 'Reveal' }).click();
+  await expect(page.getByText(secret)).toBeVisible();
+});
 
 test('a recipient opens the link, sees the plain fields and reveals the sensitive one on request', async ({
   page,

@@ -2,6 +2,10 @@ import { z } from 'zod';
 
 export const QUESTION_MAX_LENGTH = 300;
 
+/** Trigger kinds, in the order the "When" select offers them. Each one is dispatched somewhere. */
+export const TRIGGER_TYPES = ['upload', 'analysed'] as const;
+export type TriggerType = (typeof TRIGGER_TYPES)[number];
+
 const flowPositionSchema = z.object({ x: z.number(), y: z.number() });
 
 const triggerNodeSchema = z.object({
@@ -9,7 +13,7 @@ const triggerNodeSchema = z.object({
   type: z.literal('trigger'),
   position: flowPositionSchema,
   config: z.object({
-    triggerType: z.enum(['upload', 'analysed', 'view', 'form-submit', 'schedule', 'manual']),
+    triggerType: z.enum(TRIGGER_TYPES),
   }),
 });
 
@@ -111,7 +115,7 @@ export const flowDraftGraphSchema = z.object({
 
 export const createFlowSchema = z.object({
   name: z.string().min(1).max(120),
-  triggerType: z.enum(['upload', 'analysed', 'view', 'form-submit', 'schedule', 'manual']),
+  triggerType: z.enum(TRIGGER_TYPES),
   graph: flowGraphSchema,
   enabled: z.boolean().default(true),
 });

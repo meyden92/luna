@@ -2,7 +2,8 @@ import { Plus } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
-import { TRIGGER_LABELS, type TriggerType } from '@/libs/flows/linear-flow';
+import { TRIGGER_LABELS } from '@/libs/flows/linear-flow';
+import type { TriggerType } from '@/schemas/flow-schema';
 import styles from './AutomationList.module.css';
 
 type AutomationListItem = {

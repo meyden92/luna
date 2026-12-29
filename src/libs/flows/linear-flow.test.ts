@@ -139,9 +139,9 @@ describe('sentence summary', () => {
   });
 
   test('says nothing happens while the chain is only a trigger', () => {
-    const { parts, tail } = summarizeFlow({ trigger: 'manual', steps: [] }, folderName);
+    const { parts, tail } = summarizeFlow({ trigger: 'upload', steps: [] }, folderName);
 
-    expect(parts).toEqual([{ id: 'trigger', lead: 'When ', value: 'I run it manually' }]);
+    expect(parts).toEqual([{ id: 'trigger', lead: 'When ', value: 'a file is uploaded' }]);
     expect(tail).toBe(', nothing happens yet.');
   });
 

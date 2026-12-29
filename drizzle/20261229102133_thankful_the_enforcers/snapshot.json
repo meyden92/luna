@@ -1,0 +1,39 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "b0886bb6-4cfa-4232-9d19-69afd180e588",
+  "prevIds": [
+    "01e37bb7-2973-4c7c-999a-5aa293cf03fb"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "form_share",
+        "expires_in_ms"
+      ],
+      "writes": [
+        "s|colprop|public.form_share.expires_in_ms.type",
+        "s|colprop|public.form_share.expires_in_ms.default"
+      ],
+      "reads": [
+        "n|tbl|public.form_share",
+        "n|sch|public",
+        "n|col|public.form_share.expires_in_ms"
+      ],
+      "sqlHash": "19c46bb4cb0980cd"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"form_share\",\"expires_in_ms\"]",
+      "set": {
+        "type": "bigint"
+      }
+    }
+  ]
+}

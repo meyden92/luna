@@ -1,15 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import {
-  ClipboardList,
-  Clock,
-  Eye,
   Filter,
   FlaskConical,
   FolderInput,
   Lock,
   MessageCircleQuestion,
   MoreHorizontal,
-  Play,
   Plus,
   Sparkles,
   Tag,
@@ -49,9 +45,9 @@ import {
   type StepNode,
   type StepType,
   summarizeFlow,
-  type TriggerType,
 } from '@/libs/flows/linear-flow';
 import { startViewTransition } from '@/libs/view-transition';
+import type { TriggerType } from '@/schemas/flow-schema';
 import styles from './AutomationDetail.module.css';
 import { AutomationRuns } from './AutomationRuns';
 import { StepCard } from './StepCard';
@@ -60,10 +56,6 @@ import { type FolderOption, StepFields, TriggerField } from './StepFields';
 const TRIGGER_ICONS: Record<TriggerType, typeof Upload> = {
   upload: Upload,
   analysed: Sparkles,
-  view: Eye,
-  'form-submit': ClipboardList,
-  schedule: Clock,
-  manual: Play,
 };
 
 const STEP_ICONS: Record<StepType, typeof Upload> = {

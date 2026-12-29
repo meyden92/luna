@@ -10,9 +10,9 @@ import { Button } from '@/components/ui/button';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { useFolders } from '@/contexts/FoldersContext';
 import type { JsonValue } from '@/db/schema/json';
-import { asTriggerType, incompleteReason, type LinearFlow, type TriggerType, toFlowGraph, toLinearFlow } from '@/libs/flows/linear-flow';
+import { asTriggerType, incompleteReason, type LinearFlow, toFlowGraph, toLinearFlow } from '@/libs/flows/linear-flow';
 import { startViewTransition } from '@/libs/view-transition';
-import { type FlowGraph, flowGraphSchema } from '@/schemas/flow-schema';
+import { type FlowGraph, flowGraphSchema, type TriggerType } from '@/schemas/flow-schema';
 import { createFlow, deleteFlow, listFlows, updateFlow } from '@/server/fns/flows';
 import styles from './automations.module.css';
 

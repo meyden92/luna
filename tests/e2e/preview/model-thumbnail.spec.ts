@@ -17,7 +17,10 @@ import { sharexPost, withToken } from '../utils/uploads';
 
 test.describe.configure({ timeout: THUMBNAILS_TIMEOUT_MS * 2 });
 
-/** Collects what the page logs as an error or throws. */
+/**
+ * Collects what the page logs as an error or throws. Call it once only the test's own files are listed: Files first loads
+ * the user's others too, and a quarantined one that another spec left there answers 404.
+ */
 function pageErrors(page: Page): string[] {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -149,8 +152,8 @@ test('the picture shows the default angle even if the User turns the 3D model me
 });
 
 test('stepping on or closing right after a 3D model has loaded takes no picture of it', async ({ workerPage, workerRequest, db }) => {
-  const errors = pageErrors(workerPage);
   const [older, newer] = await listCubes(workerPage, workerRequest, ['older', 'newer']);
+  const errors = pageErrors(workerPage);
   const pressOnLoad = (key: string) =>
     workerPage.evaluate((pressed) => {
       const press = (event: Event) => {
@@ -181,12 +184,12 @@ for (const [action, key] of [
   ['closing', 'Escape'],
 ] as const) {
   test(`${action} while a 3D model still loads leaves it without a Thumbnail`, async ({ workerPage, workerRequest, db }) => {
-    const errors = pageErrors(workerPage);
     let sent = 0;
     workerPage.on('request', (request) => {
       if (isThumbnailCall(request)) sent++;
     });
     const [older, newer] = await listCubes(workerPage, workerRequest, ['older', 'newer']);
+    const errors = pageErrors(workerPage);
     let release = () => {};
     const released = new Promise<void>((resolve) => {
       release = resolve;
@@ -219,10 +222,10 @@ for (const [action, key] of [
 }
 
 test('stepping on while the picture is sent leaves it on its own file', async ({ workerPage, workerRequest, db }) => {
-  const errors = pageErrors(workerPage);
   const prefix = uniquePrefix('pv-thumb-sent');
   const [notes, model] = await uploadOwnFiles(workerRequest, prefix, [corpusFile('notes.txt'), corpusFile('cube.glb')]);
   await openOwnFiles(workerPage, prefix, 2);
+  const errors = pageErrors(workerPage);
   let release = () => {};
   const released = new Promise<void>((resolve) => {
     release = resolve;

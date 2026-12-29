@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import {
   claimFormShareView as claimFormShareViewRow,
-  getFormShareWithFields,
+  getLiveFormShare,
   getRevealableFormShareField,
   getViewableFile as getViewableFileRow,
 } from '@/db/queries/features';
@@ -112,7 +112,6 @@ export const getViewableFile = createServerFn({ method: 'GET' })
 export type FormShareView = {
   id: string;
   title: string | null;
-  fields: Array<{ id: string; label: string; value: string | null; type: string; isSensitive: boolean; sortOrder: number }>;
   expiresAt: string | null;
   maxViews: number | null;
   viewCount: number;
@@ -120,6 +119,8 @@ export type FormShareView = {
 };
 
 export type FormShareClaim = Pick<FormShareView, 'id' | 'expiresAt' | 'maxViews' | 'viewCount' | 'status'> & {
+  /** Empty unless the claim succeeded. A sensitive field has no value here; `revealFormShareField` returns it. */
+  fields: Array<{ id: string; label: string; value: string | null; type: string; isSensitive: boolean; sortOrder: number }>;
   viewToken: string | null;
 };
 
@@ -171,7 +172,6 @@ function notFoundFormShare(id: string): FormShareView {
   return {
     id,
     title: null,
-    fields: [],
     expiresAt: null,
     maxViews: null,
     viewCount: 0,
@@ -183,7 +183,7 @@ export const getFormShareForView = createServerFn({ method: 'GET' })
   .middleware(appMiddleware({ auth: 'none', rateLimit: RATE_LIMITS.publicFormShareView }))
   .validator(formShareIdSchema)
   .handler(async ({ data: id }): Promise<FormShareView> => {
-    const share = await getFormShareWithFields(id);
+    const share = await getLiveFormShare(id);
 
     if (!share) {
       return notFoundFormShare(id);
@@ -193,7 +193,6 @@ export const getFormShareForView = createServerFn({ method: 'GET' })
       return {
         id: share.id,
         title: share.title,
-        fields: [],
         expiresAt: share.expiresAt.toISOString(),
         maxViews: share.maxViews,
         viewCount: share.viewCount,
@@ -205,7 +204,6 @@ export const getFormShareForView = createServerFn({ method: 'GET' })
       return {
         id: share.id,
         title: share.title,
-        fields: [],
         expiresAt: share.expiresAt?.toISOString() ?? null,
         maxViews: share.maxViews,
         viewCount: share.viewCount,
@@ -213,21 +211,9 @@ export const getFormShareForView = createServerFn({ method: 'GET' })
       };
     }
 
-    const fields = share.fields
-      .filter((field) => field.type !== 'hidden')
-      .map((field) => ({
-        id: field.id,
-        label: field.label,
-        value: field.isSensitive ? null : field.value,
-        type: field.type,
-        isSensitive: field.isSensitive,
-        sortOrder: field.sortOrder,
-      }));
-
     return {
       id: share.id,
       title: share.title,
-      fields,
       expiresAt: share.expiresAt?.toISOString() ?? null,
       maxViews: share.maxViews,
       viewCount: share.viewCount,
@@ -245,7 +231,7 @@ export const claimFormShareView = createServerFn({ method: 'POST' })
     const claimed = await claimFormShareViewRow(id);
 
     if (claimed.status === 'not-found') {
-      return { id, expiresAt: null, maxViews: null, viewCount: 0, status: 'not-found', viewToken: null };
+      return { id, expiresAt: null, maxViews: null, viewCount: 0, status: 'not-found', fields: [], viewToken: null };
     }
 
     if (claimed.status !== 'ok') {
@@ -255,6 +241,7 @@ export const claimFormShareView = createServerFn({ method: 'POST' })
         maxViews: claimed.maxViews,
         viewCount: claimed.viewCount,
         status: claimed.status,
+        fields: [],
         viewToken: null,
       };
     }
@@ -265,7 +252,17 @@ export const claimFormShareView = createServerFn({ method: 'POST' })
       maxViews: claimed.maxViews,
       viewCount: claimed.viewCount,
       status: 'ok',
-      viewToken: claimed.hasSensitiveFields ? await signFormShareViewToken(claimed.id, claimed.expiresAt) : null,
+      fields: claimed.fields
+        .filter((field) => field.type !== 'hidden')
+        .map((field) => ({
+          id: field.id,
+          label: field.label,
+          value: field.isSensitive ? null : field.value,
+          type: field.type,
+          isSensitive: field.isSensitive,
+          sortOrder: field.sortOrder,
+        })),
+      viewToken: claimed.fields.some((field) => field.isSensitive) ? await signFormShareViewToken(claimed.id, claimed.expiresAt) : null,
     };
   });
 

@@ -194,6 +194,29 @@ test('a share limited to one view is gone for the second visitor', async ({ brow
   await second.close();
 });
 
+test('a link gives away no field before a view is counted, and a reload uses up no second view', async ({ page, db, stack }, testInfo) => {
+  const label = unique('Account');
+  const value = unique('plain-value');
+  const id = await seedFormShare(db, stack, workerRole(testInfo.parallelIndex), {
+    title: unique('Limited login'),
+    fields: [{ label, value }],
+    maxViews: 3,
+  });
+
+  // Fetching the page runs no script, so it claims no view: this is what a link preview or a crawler gets.
+  const source = await (await page.request.get(`/form/${id}`)).text();
+  expect(source).not.toContain(value);
+  expect(source).not.toContain(label);
+
+  await page.goto(`/form/${id}`);
+  await expect(page.getByText(value, { exact: true })).toBeVisible();
+  await expect(page.getByText('2 views remaining')).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByText(value, { exact: true })).toBeVisible();
+  await expect(page.getByText('2 views remaining')).toBeVisible();
+});
+
 test('claims beyond the rate limit are refused and the link will not open', async ({ page, browser, db, stack }, testInfo) => {
   const title = unique('Busy link');
   const id = await seedFormShare(db, stack, workerRole(testInfo.parallelIndex), {

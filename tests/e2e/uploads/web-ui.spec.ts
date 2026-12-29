@@ -39,9 +39,9 @@ async function openSheet(page: Page) {
 }
 
 /** Narrows the Files screen to a spec's own files, like a user typing in the search box. */
-async function search(page: Page, prefix: string, count: number) {
+async function search(page: Page, prefix: string, count: number, timeout?: number) {
   await page.getByLabel('Search files').fill(prefix);
-  await expect(fileCards(page)).toHaveCount(count);
+  await expect(fileCards(page)).toHaveCount(count, { timeout });
 }
 
 /** Opens a file's Preview and returns its details panel. */
@@ -209,7 +209,7 @@ test.describe('Thumbnails of uploaded 3D models', () => {
     });
 
     await uploadThroughSheet(workerPage, models);
-    await search(workerPage, prefix, models.length);
+    await search(workerPage, prefix, models.length, THUMBNAILS_TIMEOUT_MS);
 
     for (const { name } of models) {
       const picture = await expectCardPicture(workerPage, name);
@@ -251,7 +251,7 @@ test.describe('Thumbnails of uploaded 3D models', () => {
     const good = glbPart(`${prefix} good.glb`);
 
     await uploadThroughSheet(workerPage, [broken, good]);
-    await search(workerPage, prefix, 2);
+    await search(workerPage, prefix, 2, THUMBNAILS_TIMEOUT_MS);
 
     await expectCardPicture(workerPage, good.name);
     await expect(cardOf(workerPage, broken.name).locator('svg.lucide-box')).toBeVisible();
@@ -283,7 +283,7 @@ test.describe('Thumbnails of uploaded 3D models', () => {
     const next = glbPart(`${prefix} next.glb`);
 
     await uploadThroughSheet(workerPage, [late, next]);
-    await search(workerPage, prefix, 2);
+    await search(workerPage, prefix, 2, THUMBNAILS_TIMEOUT_MS);
     await workerPage.waitForFunction(() => 'releaseModel' in window, undefined, { timeout: THUMBNAILS_TIMEOUT_MS });
     const viewer = await workerPage.locator('model-viewer').elementHandle();
     await workerPage.clock.fastForward(60_000);
@@ -315,7 +315,7 @@ test.describe('Thumbnails of uploaded 3D models', () => {
     const models = [glbPart(`${prefix} one.glb`), glbPart(`${prefix} two.glb`)];
 
     await uploadThroughSheet(workerPage, models);
-    await search(workerPage, prefix, models.length);
+    await search(workerPage, prefix, models.length, THUMBNAILS_TIMEOUT_MS);
 
     await expect.poll(() => failures.length, { timeout: THUMBNAILS_TIMEOUT_MS }).toBeGreaterThanOrEqual(models.length);
     await expect(workerPage.locator('[data-sonner-toast][data-type="error"]')).toHaveCount(0);

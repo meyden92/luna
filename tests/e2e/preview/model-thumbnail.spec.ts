@@ -7,7 +7,7 @@ import { corpusFile } from '../fixtures/corpus';
 import type { TestDb } from '../fixtures/db';
 import { test } from '../fixtures/test';
 import { clickUntil } from '../utils/hydration';
-import { expectCardPicture, isThumbnailCall, THUMBNAILS_TIMEOUT_MS } from '../utils/model-thumbnails';
+import { dropThumbnailCalls, expectCardPicture, isThumbnailCall, storedPicture, THUMBNAILS_TIMEOUT_MS } from '../utils/model-thumbnails';
 import { expectModelLoaded, expectModelTurns } from '../utils/model-viewer';
 import { cardOf, openOwnFiles, uniquePrefix, uploadOwnFiles } from '../utils/own-files';
 import { previewOf } from '../utils/preview';
@@ -101,9 +101,7 @@ test('the picture shows the default angle even if the User turns the 3D model me
     await openCard(workerPage, title);
     const inStrip = previewOf(workerPage, title).getByRole('button', { name: `View ${title}` });
     await expect(inStrip.locator('img')).toBeVisible({ timeout: THUMBNAILS_TIMEOUT_MS });
-    const { pathname } = new URL(await inStrip.locator('img').evaluate((image) => (image as HTMLImageElement).src));
-    // The browser reaches the storage under a name that only it resolves.
-    const bytes = await (await request.get(`${stack.E2E_S3_ENDPOINT}${pathname}`)).body();
+    const bytes = await storedPicture(request, stack, inStrip.locator('img'));
     return sharp(bytes).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   };
   const expected = await pictureOf(untouched!.title);
@@ -251,7 +249,7 @@ test('stepping on while the picture is sent leaves it on its own file', async ({
 
 test('a picture that cannot be sent leaves the icon, and the next opening tries again', async ({ workerPage, workerRequest }) => {
   const [cube] = await listCubes(workerPage, workerRequest, ['cube']);
-  await workerPage.route('**/_serverFn/**', (route) => (isThumbnailCall(route.request()) ? route.abort() : route.fallback()));
+  const allowCalls = await dropThumbnailCalls(workerPage);
 
   const refused = workerPage.waitForEvent('requestfailed', { predicate: isThumbnailCall, timeout: THUMBNAILS_TIMEOUT_MS });
   await openCard(workerPage, cube!.title);
@@ -261,7 +259,7 @@ test('a picture that cannot be sent leaves the icon, and the next opening tries 
   await expect(cardOf(workerPage, cube!.title).locator('svg.lucide-box')).toBeVisible();
   await expect(workerPage.locator('[data-sonner-toast][data-type="error"]')).toHaveCount(0);
 
-  await workerPage.unroute('**/_serverFn/**');
+  await allowCalls();
   await openCard(workerPage, cube!.title);
   await expectModelLoaded(workerPage);
   await workerPage.keyboard.press('Escape');

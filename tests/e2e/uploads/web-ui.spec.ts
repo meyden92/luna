@@ -10,6 +10,7 @@ import {
   expectCardPicture,
   glbPart,
   isThumbnailCall,
+  storedPicture,
   THUMBNAILS_TIMEOUT_MS,
   uploadThroughSheet,
 } from '../utils/model-thumbnails';
@@ -212,9 +213,7 @@ test.describe('Thumbnails of uploaded 3D models', () => {
 
     for (const { name } of models) {
       const picture = await expectCardPicture(workerPage, name);
-      // The browser reaches the storage under a name that only it resolves.
-      const { pathname } = new URL(await picture.evaluate((element) => (element as HTMLImageElement).src));
-      const bytes = await (await request.get(`${stack.E2E_S3_ENDPOINT}${pathname}`)).body();
+      const bytes = await storedPicture(request, stack, picture);
       const { data, info } = await sharp(bytes).ensureAlpha().extractChannel('alpha').raw().toBuffer({ resolveWithObject: true });
       expect(Math.max(info.width, info.height), `${name} long edge`).toBe(800);
       const drawn = { left: info.width, right: -1, top: info.height, bottom: -1 };

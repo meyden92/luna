@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm';
 import { file } from '../../../src/db/schema/files';
 import { test } from '../fixtures/test';
 import { fixtureUser } from '../fixtures/users';
-import { packGlb } from '../stack/fal-fake/glb';
+import { packGlb, unpackGlb } from '../stack/fal-fake/glb';
 import { clickUntil, untilHydrated } from '../utils/hydration';
 import { expectCardPicture, glbPart, THUMBNAILS_TIMEOUT_MS, uploadThroughSheet } from '../utils/model-thumbnails';
 import { expectModelLoaded, expectModelTurns, MODEL_FAILURES } from '../utils/model-viewer';
@@ -40,12 +40,11 @@ function recordRequests(page: Page): URL[] {
 
 /** `cube.glb` with a texture on another host. */
 function cubeWithTextureAt(uri: string, cube: Buffer): Buffer {
-  const jsonLength = cube.readUInt32LE(12);
-  const gltf = JSON.parse(cube.toString('utf8', 20, 20 + jsonLength));
+  const { gltf, binary } = unpackGlb(cube);
   gltf.images = [{ uri }];
   gltf.textures = [{ source: 0 }];
   gltf.materials[0].pbrMetallicRoughness.baseColorTexture = { index: 0 };
-  return Buffer.from(packGlb(gltf, cube.subarray(28 + jsonLength)));
+  return Buffer.from(packGlb(gltf, binary));
 }
 
 test.describe('a public file', () => {

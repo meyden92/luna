@@ -1,3 +1,10 @@
+/** The glTF document and the binary buffer of a GLB that `packGlb` made. */
+export function unpackGlb(glb: Uint8Array) {
+  const jsonLength = new DataView(glb.buffer, glb.byteOffset).getUint32(12, true);
+  const gltf = JSON.parse(new TextDecoder().decode(glb.subarray(20, 20 + jsonLength)));
+  return { gltf, binary: glb.subarray(28 + jsonLength) };
+}
+
 /** Packs a glTF document and its one binary buffer into a GLB. `binary` must be a multiple of 4 bytes long. */
 export function packGlb(gltf: object, binary: Uint8Array): Uint8Array<ArrayBuffer> {
   // Chunks are 4-byte aligned: JSON is padded with spaces.

@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
-import { type APIRequestContext, expect, type Locator, type Page, type Request } from '@playwright/test';
+import { type APIRequestContext, type BrowserContext, expect, type Locator, type Page, type Request, type Route } from '@playwright/test';
 import { corpusFile } from '../fixtures/corpus';
-import { packGlb } from '../stack/fal-fake/glb';
+import { packGlb, unpackGlb } from '../stack/fal-fake/glb';
+import type { StackEnv } from '../stack-env';
 import { clickUntil } from './hydration';
 import { cardOf } from './own-files';
 import { type UploadPart, uploadFileInput } from './uploads';
@@ -11,10 +12,7 @@ export const THUMBNAILS_TIMEOUT_MS = 90_000;
 
 /** `cube.glb` with its one node changed, and an animation of that node if `endAt` says where it moves to; `padding` bytes make it larger. */
 export function cubeVariant(node: { scale?: number[]; translation?: number[] }, endAt?: [number, number, number], padding = 0): Buffer {
-  const cube = readFileSync(corpusFile('cube.glb').path);
-  const jsonLength = cube.readUInt32LE(12);
-  const gltf = JSON.parse(cube.subarray(20, 20 + jsonLength).toString());
-  const mesh = cube.subarray(28 + jsonLength);
+  const { gltf, binary: mesh } = unpackGlb(readFileSync(corpusFile('cube.glb').path));
   gltf.nodes[0] = { ...gltf.nodes[0], ...node };
   if (!endAt) return Buffer.from(packGlb(gltf, mesh));
 
@@ -63,16 +61,29 @@ export async function expectCardPicture(page: Page, title: string): Promise<Loca
 export const isThumbnailCall = (request: Request): boolean =>
   request.url().includes('/_serverFn/') && Boolean(request.headers()['content-type']?.startsWith('multipart/form-data'));
 
+/** Drops the calls that send Thumbnails of 3D models, until the returned function is called. */
+export async function dropThumbnailCalls(target: Page | BrowserContext): Promise<() => Promise<void>> {
+  const drop = (route: Route) => (isThumbnailCall(route.request()) ? route.abort() : route.fallback());
+  await target.route('**/_serverFn/**', drop);
+  return () => target.unroute('**/_serverFn/**', drop);
+}
+
+/** The bytes of a stored picture the page shows. The browser reaches the storage under a name that only it resolves. */
+export async function storedPicture(request: APIRequestContext, stack: StackEnv, picture: Locator): Promise<Buffer> {
+  const { pathname } = new URL(await picture.evaluate((element) => (element as HTMLImageElement).src));
+  return (await request.get(`${stack.E2E_S3_ENDPOINT}${pathname}`)).body();
+}
+
 /**
  * The address of the server function that takes a 3D model's Thumbnail, read off the call the page makes after an
  * upload. That call is dropped, so the uploaded file stays without a Thumbnail.
  */
 export async function thumbnailFnUrl(page: Page, title: string): Promise<string> {
-  await page.route('**/_serverFn/**', (route) => (isThumbnailCall(route.request()) ? route.abort() : route.fallback()));
+  const allowCalls = await dropThumbnailCalls(page);
   const call = page.waitForRequest(isThumbnailCall, { timeout: THUMBNAILS_TIMEOUT_MS });
   await uploadThroughSheet(page, [glbPart(title)]);
   const url = (await call).url();
-  await page.unroute('**/_serverFn/**');
+  await allowCalls();
   return url;
 }
 

@@ -6,11 +6,11 @@ import {
   getUserById,
   getUserSummary,
   hardDeleteFiles,
-  listActiveUserFileKeys,
   listActiveUsers,
   listAdminUserFiles,
   listAdminUsersPage,
   listGroupsByKeys,
+  listUserFileKeys,
   listUserGroupIds,
   reactivateUserAccount,
   replaceUserGroupAssignments,
@@ -132,7 +132,7 @@ export const deleteAdminUser = createServerFn({ method: 'POST' })
     // Refuses the last active admin before any file is gone, and keeps the user from uploading meanwhile.
     await suspendUserAccount({ id: data.id, banReason: DELETED_BAN_REASON }, adminId);
 
-    const files = await listActiveUserFileKeys(data.id);
+    const files = await listUserFileKeys(data.id);
 
     if (files.length > 0) {
       // DeleteObjects accepts max 1000 keys per request and reports per-key

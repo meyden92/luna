@@ -5,6 +5,7 @@ import {
   type GalleryFilters,
   getOwnedFile,
   listGallery,
+  listOwnedActiveFiles,
   moveFilesToFolder,
   softDeleteFiles,
   updateOwnedFile,
@@ -30,6 +31,8 @@ export const deleteFiles = createServerFn({ method: 'POST' })
     const userId = userIdFromCtx(context);
     const fileIds = Array.isArray(data.fileIds) ? data.fileIds : [data.fileIds];
 
+    const { withdrawObjects } = await import('@/libs/deleted-file-access');
+    await withdrawObjects(await listOwnedActiveFiles(fileIds, userId));
     const files = await softDeleteFiles(fileIds, userId, userId);
     if (files.length === 0) throw new Error('No authorized files found for deletion');
     return files;
@@ -62,7 +65,7 @@ export const setFilePrivacy = createServerFn({ method: 'POST' })
   .handler(async ({ data, context }): Promise<{ id: string; isPrivate: boolean }> => {
     const userId = userIdFromCtx(context);
     const fileInfo = await getOwnedFile(data.fileId, userId);
-    if (!fileInfo) throw new Error('Not authorized to update this file');
+    if (!fileInfo || fileInfo.isDeleted) throw new Error('Not authorized to update this file');
 
     // Storage first, so a failure there cannot leave the database claiming a
     // privacy the object does not actually have.

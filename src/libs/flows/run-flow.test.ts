@@ -92,6 +92,7 @@ function uploadFixture(name: string) {
       tags: 'web-upload',
       contentType: 'image/png',
       privateUpload: false,
+      quarantined: false,
       hashes: { sha256: `${runId}${runId}`.slice(0, 64), md5: runId.slice(0, 32), phash: null },
       scrubReport: { version: 2 },
     },

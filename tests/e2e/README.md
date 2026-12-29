@@ -149,7 +149,8 @@ Import `test` from `fixtures/test.ts`, not from `@playwright/test`. It provides:
   `<ownerId>/<decoded url>`), `bucketKeysContaining`, `createToken`/`revokeToken`/`withToken` (Settings -> Upload tokens;
   the key is shown once), `sharexPost` (a ShareX POST with the Token in the header or the form), `setTokenOptions`
   (compress, convert to JPEG and quality have no UI: it replays the `updateTokenSettings` call the page makes; options apply to
-  all of the user's Tokens) and `declaredLengthPost` (declares a `Content-Length` without sending the body).
+  all of the user's Tokens), `declaredLengthPost` (declares a `Content-Length` without sending the body) and
+  `stalledSharexPost` (a ShareX POST without a Token whose body never finishes).
 
 ## The fake fal service
 

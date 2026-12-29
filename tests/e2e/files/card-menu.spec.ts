@@ -106,6 +106,25 @@ test('Make private hides the file from visitors and Make public shows it again',
   await expect(page.getByRole('heading', { level: 1, name: uploaded!.title })).toBeVisible();
 });
 
+test('an upload marked private opens for its owner only, and for everyone once it is made public', async ({
+  workerPage,
+  workerRequest,
+  request,
+  corpus,
+}) => {
+  const prefix = uniquePrefix('menu-only-me');
+  const [own] = await uploadOwnFiles(workerRequest, prefix, [corpus.file('notes.txt')], { private: true });
+
+  expect((await workerRequest.get(`/api/d/${own!.id}`)).status()).toBe(200);
+  expect((await request.get(`/api/d/${own!.id}`)).status()).toBe(403);
+
+  await openOwnFiles(workerPage, prefix, 1);
+  await openCardMenu(workerPage, own!.title);
+  await workerPage.getByRole('menuitem', { name: 'Make public' }).click();
+  await expect(workerPage.getByText('Made public')).toBeVisible();
+  expect((await request.get(`/api/d/${own!.id}`)).status()).toBe(200);
+});
+
 test('Copy link puts the file’s /view link on the clipboard', async ({ workerPage, workerRequest, corpus }) => {
   const prefix = uniquePrefix('card-link');
   const [uploaded] = await uploadOwnFiles(workerRequest, prefix, [corpus.file('notes.txt')]);

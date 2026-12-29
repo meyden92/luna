@@ -4,11 +4,13 @@ import { z } from 'zod';
 import {
   createSyncExcludedPath,
   deleteSyncExcludedPath,
+  listActiveFiles,
   listFilesForSync,
   listSyncExcludedPaths,
   listSystemObjectKeys,
   softDeleteFilesAnyOwner,
 } from '@/db/queries/tasks';
+import { withdrawObjects } from '@/libs/deleted-file-access';
 import { fileS3Key, getS3 } from '@/libs/S3Helper';
 import { syncExcludeMatcher } from '@/libs/sync-exclude';
 import { UserFacingError } from '@/libs/user-facing-error';
@@ -115,6 +117,7 @@ export const deleteAdminDbOnlyFiles = createServerFn({ method: 'POST' })
   .middleware(appMiddleware({ auth: 'admin' }))
   .validator(z.object({ fileIds: z.array(z.string()).min(1) }))
   .handler(async ({ data, context }) => {
+    await withdrawObjects(await listActiveFiles(data.fileIds));
     const deletedCount = await softDeleteFilesAnyOwner(data.fileIds, adminIdFromCtx(context));
     return { deletedCount };
   });

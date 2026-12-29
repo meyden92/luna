@@ -16,6 +16,8 @@ bun run test:e2e:report                            # open the last HTML report
 Every argument after `--` goes to `playwright test`. The `setup` project always
 runs first, because the other specs depend on its stored sessions.
 
+CI runs the whole suite on pull requests from a `release/` branch.
+
 Needs Docker (with Compose), Bun, an internet connection and Playwright's
 Chromium (`bun run test:e2e:install`). No `.env`, no dev database, no dev server.
 
@@ -226,7 +228,7 @@ for results generously (and raise the test timeout) instead of assuming a reques
 
 - Production mode: `Secure` cookies (Chromium accepts them on `http://localhost`),
   the sign-in rate limiter, and the Bun server's 10 second idle timeout.
-- The app reaches RustFS as `host.docker.internal`, and the test browser maps that
+- The app reaches RustFS as `rustfs`, and the test browser maps that
   name to `127.0.0.1` (`--host-resolver-rules` in `playwright.config.ts`), because
   presigned URLs sign the host. Node-side code (`bucket`) uses `127.0.0.1` directly.
 - RustFS ignores per-object ACLs, so every object is readable at its raw bucket URL.

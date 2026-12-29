@@ -14,7 +14,7 @@ export const STACK_ENV_KEYS = [
   'E2E_S3_ACCESS_KEY_ID',
   'E2E_S3_SECRET_ACCESS_KEY',
   'E2E_S3_BUCKET',
-  /** The app's CDN_URL: `http://host.docker.internal:<port>/<bucket>`. Only the browser can resolve it. */
+  /** The app's CDN_URL: `http://rustfs:<port>/<bucket>`. Only the browser can resolve it. */
   'E2E_CDN_URL',
   /** The bootstrap admin, created by the wrapper through `auth:set-credentials`. */
   'E2E_ADMIN_EMAIL',

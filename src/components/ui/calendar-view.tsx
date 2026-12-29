@@ -8,6 +8,8 @@ import {
   format,
   isSameMonth,
   isToday,
+  max,
+  min,
   startOfDay,
   startOfMonth,
   startOfWeek,
@@ -154,8 +156,8 @@ function calculateEventPlacements(events: CalendarEvent[], weekStart: Date, week
     const eventEnd = event.end ? startOfDay(toDate(event.end)) : eventStart;
 
     // Calculate column positions within this week
-    const visibleStart = eventStart < weekStartDay ? weekStartDay : eventStart;
-    const visibleEnd = eventEnd > weekEndDay ? weekEndDay : eventEnd;
+    const visibleStart = max([eventStart, weekStartDay]);
+    const visibleEnd = min([eventEnd, weekEndDay]);
 
     const startCol = differenceInDays(visibleStart, weekStartDay);
     const span = differenceInDays(visibleEnd, visibleStart) + 1;

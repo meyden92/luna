@@ -40,10 +40,11 @@ export async function decodeMedia(
 /**
  * Records a short MP4 with a video track and an audio track (a tone) in the browser, for specs that need a video
  * the corpus does not have: `clip.mp4` has no audio. Chromium's MediaRecorder writes the MP4 (fragmented).
+ * The sound is Opus, because Chromium has no AAC encoder on Linux.
  */
 export async function recordClipWithSound(page: Page, seconds: number): Promise<Buffer> {
   const base64 = await page.evaluate(async (length) => {
-    const type = 'video/mp4;codecs=avc1.42E01E,mp4a.40.2';
+    const type = 'video/mp4;codecs=avc1.42E01E,opus';
     if (!MediaRecorder.isTypeSupported(type)) throw new Error('This Chromium cannot record MP4');
     const canvas = document.createElement('canvas');
     canvas.width = 320;

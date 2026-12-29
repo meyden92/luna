@@ -1,4 +1,7 @@
+import { createLogger } from './logger';
 import { fileS3Key, setObjectPrivacy } from './S3Helper';
+
+const log = createLogger('storage');
 
 type SetPrivacy = typeof setObjectPrivacy;
 type StoredFile = { ownerId: string; url: string; private: boolean };
@@ -21,7 +24,7 @@ async function setObjectsPrivacy(files: StoredFile[], isPrivate: (file: StoredFi
 }
 
 function logRollbackFailure(error: unknown): void {
-  console.error('Could not put the privacy of storage objects back:', error);
+  log.error('Could not put the privacy of storage objects back', { error });
 }
 
 /** Takes the direct storage links of files offline. Call before marking them deleted: when it throws, none may be. */

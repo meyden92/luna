@@ -34,6 +34,14 @@ const DEFAULT_TASKS: DefaultTask[] = [
     args: [30],
   },
   {
+    name: 'prune-audit-log',
+    description: 'Deletes audit log entries older than one year',
+    cronExpression: '30 3 * * *',
+    taskFunction: 'pruneAuditLog',
+    timeout: 300000,
+    maxRetries: 3,
+  },
+  {
     name: UPDATE_YT_DLP_TASK_NAME,
     description: 'Updates the yt-dlp binary in place so Downloads survive Source changes without a redeploy (ADR 0007)',
     cronExpression: '0 4 * * *',

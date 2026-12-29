@@ -1,4 +1,5 @@
 import type { TaskFunction, TaskFunctionRegistry } from '@/types/tasks';
+import { pruneAuditLogExecutor } from './audit-log-retention';
 import { rescanImageDimensionsExecutor } from './rescan-image-dimensions';
 import { pruneFileRenditionsExecutor } from './selected-feature-maintenance';
 import { deleteExpiredSessionsExecutor } from './session-cleanup';
@@ -12,6 +13,7 @@ const taskFunctionRegistry: TaskFunctionRegistry = {
   testLogger: testLoggerTask,
   deleteExpiredSessions: deleteExpiredSessionsExecutor,
   pruneFileRenditions: pruneFileRenditionsExecutor,
+  pruneAuditLog: pruneAuditLogExecutor,
   rescanImageDimensions: rescanImageDimensionsExecutor,
   updateYtDlp: updateYtDlpExecutor,
   expireStudioOutputs: expireStudioOutputsExecutor,

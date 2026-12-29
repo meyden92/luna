@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { DeleteObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
 import sharp from 'sharp';
-
+import { createLogger } from '@/libs/logger';
 import { avatarTooLargeMessage } from '@/schemas/credentials-schema';
 import { getS3 } from './S3Helper';
 import { matchesStoragePath, renderStoragePath } from './storage-paths';
 import { UserFacingError } from './user-facing-error';
+
+const log = createLogger('avatar');
 
 /**
  * An Avatar is a plain bucket object, never a `file` row: it stays out of the
@@ -59,7 +61,7 @@ export async function uploadAvatar(normalized: Buffer, pathTemplate: string): Pr
   } catch (error) {
     // The SDK's own failures read as deserialization internals, which say
     // nothing to whoever picked the picture. Keep the detail where it is useful.
-    console.error(`[Avatar] Failed to store ${key}:`, error);
+    log.error('Storing an avatar failed', { key, error });
     throw new Error('Could not store your avatar. Try again in a moment.');
   }
 
@@ -82,6 +84,6 @@ export async function deleteAvatar(previous: string | null | undefined, pathTemp
     const { bucket, client } = getS3();
     await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
   } catch (error) {
-    console.error(`[Avatar] Failed to delete replaced avatar ${key}:`, error);
+    log.error('Deleting a replaced avatar failed', { key, error });
   }
 }

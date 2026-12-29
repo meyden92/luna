@@ -7,7 +7,10 @@ import { answerFromReply, askRequest } from '@/libs/assistant/ask';
 import { AssistantCapReachedError, withAssistantSpend } from '@/libs/assistant/config';
 import { isAssistantImage } from '@/libs/assistant/may-send';
 import { changeFilePrivacy } from '@/libs/file-privacy';
+import { createLogger } from '@/libs/logger';
 import { type FlowGraph, type FlowNode, flowGraphSchema } from '@/schemas/flow-schema';
+
+const log = createLogger('automations');
 
 export type FlowItem = {
   fileId?: string;
@@ -273,7 +276,7 @@ async function askAbout(file: Parameters<typeof analysisImage>[0], question: str
     return answerFromReply(message);
   } catch (error) {
     if (error instanceof AssistantCapReachedError) throw error;
-    console.error(`[Assistant] Question about “${file.title}” failed:`, error);
+    log.error('A Question failed', { fileId: file.id, error });
     throw new Error(`The Assistant gave no answer for “${file.title}”.`);
   }
 }

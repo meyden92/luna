@@ -5,6 +5,8 @@ import { isHeldByModeration } from '@/db/queries/moderation';
 import { publishFileEvent } from '@/libs/file-events';
 import { dispatchFlowTrigger } from '@/libs/flows/run-flow';
 import type { Locale } from '@/libs/locales';
+import { createLogger, keepLogContext } from '@/libs/logger';
+import { trackWork } from '@/libs/shutdown';
 import { analysisFromReply, analysisRequest } from './analyse';
 import { analysisImage } from './analysis-image';
 import { assertAssistantCanSpend, isAssistantEnabled, withAssistantSpend } from './config';
@@ -12,9 +14,12 @@ import { assistantMaySend, isAssistantImage } from './may-send';
 
 /**
  * Analysis of uploaded images, run in the background of this process. Nothing
- * is durable: an Analysis lost to a restart or a failure leaves the image
- * without one, which is a normal state, so failures are only logged.
+ * is durable: a shutdown waits for the queue only briefly, and an Analysis lost
+ * to a restart or a failure leaves the image without one, which is a normal
+ * state, so failures are only logged.
  */
+
+const log = createLogger('assistant');
 
 const CONCURRENCY = 2;
 const waiting: (() => Promise<void>)[] = [];
@@ -25,10 +30,12 @@ function drain(): void {
     const job = waiting.shift();
     if (!job) return;
     running++;
-    void job().finally(() => {
-      running--;
-      drain();
-    });
+    void trackWork(
+      job().finally(() => {
+        running--;
+        drain();
+      }),
+    );
   }
 }
 
@@ -55,11 +62,13 @@ async function analyseFile(fileId: string, ownerId: string, language: Locale): P
       analysis: { description: analysis.description, text: analysis.text },
     });
     // Only an image that was allowed is ever analysed, so its Questions may be asked.
-    void dispatchFlowTrigger('analysed', ownerId, [
-      { fileId, title: current.title, contentType: current.contentType, tags: current.tags, assistantAllowed: true },
-    ]);
+    void trackWork(
+      dispatchFlowTrigger('analysed', ownerId, [
+        { fileId, title: current.title, contentType: current.contentType, tags: current.tags, assistantAllowed: true },
+      ]),
+    );
   } catch (error) {
-    console.error(`[Assistant] Analysis of file ${fileId} failed:`, error);
+    log.error('An Analysis failed', { fileId, error });
   }
 }
 
@@ -84,7 +93,7 @@ export async function uploadAssistantAllowed(upload: {
       explicit: false,
     });
   } catch (error) {
-    console.error(`[Assistant] Could not read the Assistant choice of User ${upload.ownerId}:`, error);
+    log.error('Reading the Assistant choice of a User failed', { userId: upload.ownerId, error });
     return false;
   }
 }
@@ -105,10 +114,10 @@ export async function queueUploadAnalysis(upload: {
     if (!(await isAssistantEnabled())) return;
     const choice = await getUserAssistantChoice(upload.ownerId);
     if (!choice) return;
-    waiting.push(() => analyseFile(upload.fileId, upload.ownerId, choice.language));
+    waiting.push(keepLogContext(() => analyseFile(upload.fileId, upload.ownerId, choice.language)));
     drain();
   } catch (error) {
-    console.error(`[Assistant] Could not queue the Analysis of file ${upload.fileId}:`, error);
+    log.error('Queueing an Analysis failed', { fileId: upload.fileId, error });
   }
 }
 
@@ -131,7 +140,7 @@ export async function queueExplicitAnalyses(
     if (await isHeldByModeration(image.id)) continue;
     // How the file was uploaded is not stored, and the User's request overrides it anyway.
     if (!assistantMaySend({ userSwitch: choice.enabled, tokenAllows: false, privateAtUpload: true, explicit: true })) continue;
-    waiting.push(() => analyseFile(image.id, ownerId, choice.language));
+    waiting.push(keepLogContext(() => analyseFile(image.id, ownerId, choice.language)));
     queued++;
   }
   drain();

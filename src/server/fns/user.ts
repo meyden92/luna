@@ -57,34 +57,23 @@ export const updateUserLocale = createServerFn({ method: 'POST' })
     return { success: true, locale: data.locale };
   });
 
-const sharexConfigSchema = z.object({ keyId: z.string().min(1) });
-
-export const getShareXConfig = createServerFn({ method: 'POST' })
-  .middleware(appMiddleware({ auth: 'user' }))
-  .validator(sharexConfigSchema)
-  .handler(async ({ data, context }) => {
-    const { getTokenById } = await import('@/db/queries/auth');
-    const { getPublicOrigin } = await import('@/libs/request-origin');
-    const tokenRecord = await getTokenById(data.keyId);
-    if (!tokenRecord) throw new Error('Token not found');
-    if (!tokenRecord.enabled) throw new Error('Token is not enabled');
-    if (tokenRecord.userId !== userIdFromCtx(context)) throw new Error('Unauthorized');
-
-    return {
-      DestinationType: 'ImageUploader, TextUploader, FileUploader',
-      RequestURL: new URL(SHAREX_UPLOAD_PATH, getPublicOrigin()).toString(),
-      Body: 'MultipartFormData',
-      Arguments: {
-        // First, because the upload route looks for it only in the first part of the request.
-        token: tokenRecord.key,
-        filename: '$filename$',
-        text: '$input$',
-      },
-      FileFormName: 'file',
-      URL: '$json:data.link$',
-      ThumbnailURL: '$json:data.thumbnail$',
-    };
-  });
+/** The ShareX custom uploader (`.sxcu`) that uploads with `key`. */
+function sharexConfig(key: string, origin: string) {
+  return {
+    DestinationType: 'ImageUploader, TextUploader, FileUploader',
+    RequestURL: new URL(SHAREX_UPLOAD_PATH, origin).toString(),
+    Body: 'MultipartFormData',
+    Arguments: {
+      // First, because the upload route looks for it only in the first part of the request.
+      token: key,
+      filename: '$filename$',
+      text: '$input$',
+    },
+    FileFormName: 'file',
+    URL: '$json:data.link$',
+    ThumbnailURL: '$json:data.thumbnail$',
+  };
+}
 
 export const listTokens = createServerFn({ method: 'GET' })
   .middleware(appMiddleware({ auth: 'user' }))
@@ -93,14 +82,18 @@ export const listTokens = createServerFn({ method: 'GET' })
     return listUserTokens(userIdFromCtx(context));
   });
 
+/** Creates a Token. The answer is the only place its key and ShareX config ever appear. */
 export const createUserToken = createServerFn({ method: 'POST' })
   .middleware(appMiddleware({ auth: 'user' }))
   .validator(createTokenSchema)
   .handler(async ({ data, context }) => {
     const { createUserToken: writeToken } = await import('@/db/queries/auth');
+    const { getPublicOrigin } = await import('@/libs/request-origin');
     const { generateToken } = await import('@/libs/token');
     const userId = userIdFromCtx(context);
-    return writeToken({ name: data.name, key: generateToken(), userId }, userId);
+    const key = generateToken();
+    const created = await writeToken({ name: data.name, key, userId }, userId);
+    return { name: created.name, key, sharexConfig: sharexConfig(key, getPublicOrigin()) };
   });
 
 const tokenIdSchema = z.object({ id: z.string().min(1) });

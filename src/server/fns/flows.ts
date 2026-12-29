@@ -14,10 +14,13 @@ import type { JsonValue } from '@/db/schema/json';
 import { withAssistantSpend } from '@/libs/assistant/config';
 import { checkDraft, type DraftReply, draftFromReply, draftRequest } from '@/libs/assistant/draft';
 import type { FlowLog } from '@/libs/flows/run-flow';
+import { createLogger } from '@/libs/logger';
 import { UserFacingError } from '@/libs/user-facing-error';
 import { createFlowFromSentenceSchema, createFlowSchema, type FlowGraph, updateFlowSchema } from '@/schemas/flow-schema';
 import { userIdFromCtx } from '@/server/middleware/context-helpers';
 import { appMiddleware } from '@/server/server-fn';
+
+const log = createLogger('assistant');
 
 const flowIdSchema = z.object({ id: z.string().min(1) });
 
@@ -70,7 +73,7 @@ export const createFlowFromSentence = createServerFn({ method: 'POST' })
       if (error instanceof UserFacingError) throw error;
       if (error instanceof Anthropic.APIConnectionTimeoutError)
         throw new UserFacingError('The Assistant took too long to answer. Try again.');
-      console.error('[Assistant] Draft from a sentence failed:', error);
+      log.error('Drafting an Automation from a sentence failed', { error });
       throw new UserFacingError('The Assistant could not write this Automation. Try again.');
     }
 

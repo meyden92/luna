@@ -2,8 +2,11 @@ import { CopyObjectCommand, DeleteObjectCommand, DeleteObjectsCommand, HeadObjec
 import { listRenditionsOfFiles } from '@/db/queries/delivery';
 import { getStoredFile, setFileInPrivateBucket } from '@/db/queries/files';
 import { deleteFileRenditions } from '@/db/queries/tasks';
+import { createLogger } from '@/libs/logger';
 import { withFileLock } from './file-lock';
 import { bucketName, fileS3Key, getS3, type ObjectLocation, objectPlacement } from './S3Helper';
+
+const log = createLogger('storage');
 
 /** The columns that say where a file's objects are. */
 export type StoredFile = { id: string; ownerId: string; url: string; thumbnailKey: string | null; inPrivateBucket: boolean };
@@ -166,7 +169,7 @@ export async function deleteRenditions(renditions: { id: string; s3Key: string; 
       await getS3().client.send(new DeleteObjectCommand({ Bucket: bucketName(inPrivateBucket), Key: s3Key }));
       deleted.push(id);
     } catch (error) {
-      console.error(`[storage] Deleting the rendition ${s3Key} failed:`, error);
+      log.error('Deleting a rendition failed', { key: s3Key, error });
     }
   }
   return deleteFileRenditions(deleted);
@@ -176,6 +179,6 @@ async function deleteQuietly(Bucket: string, keys: string[]): Promise<void> {
   for (const Key of keys) {
     await getS3()
       .client.send(new DeleteObjectCommand({ Bucket, Key }))
-      .catch((error) => console.error(`[storage] Deleting the leftover copy ${Bucket}/${Key} failed:`, error));
+      .catch((error) => log.error('Deleting a leftover copy failed', { bucket: Bucket, key: Key, error }));
   }
 }

@@ -21,7 +21,6 @@ export interface SettingsOverview {
   tokens: {
     id: string;
     name: string;
-    key: string;
     enabled: boolean;
     compressImage: boolean;
     convertToJpeg: boolean;
@@ -105,7 +104,6 @@ export const getSettingsOverview = createServerFn({ method: 'GET' })
       tokens: tokens.map((token) => ({
         id: token.id,
         name: token.name,
-        key: token.key,
         enabled: token.enabled,
         compressImage: token.compressImage,
         convertToJpeg: token.convertToJpeg,

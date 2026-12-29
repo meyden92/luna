@@ -77,7 +77,7 @@ Also proven:
   write survives, it has no audit row, and a *second* write in the same
   transaction still succeeds and is audited. Without the savepoint the aborted
   statement would poison the transaction and take both writes down.
-- **`Token.key` never reaches an audit row.** Asserted against a written row —
+- **Neither a Token's key nor its hash reaches an audit row.** Asserted against a written row —
   its `after` snapshot, and the serialised row as a whole — not by reading
   `REDACTED_FIELDS`. The constant being right is not the same as the row being
   clean, and the Prisma implementation wrote these credentials in cleartext
@@ -129,9 +129,9 @@ Covered here:
 - **Email lookup.** `normaliseEmail` lower-cases on write; the admin search finds
   the account whatever case is typed; a plain `eq` on the upper-cased value finds
   nothing.
-- **API token lookup.** A key created in upper case is stored lower case, and
-  `validateTokenKey` still authenticates when the client presents it upper case.
-- **The stored rows themselves.** `user.email`, `token.key`, `file.sha256`,
+- **API token lookup.** Only the hash of the lower-cased key is stored, and
+  `validateTokenKey` authenticates whichever case the client presents the key in.
+- **The stored rows themselves.** `user.email`, `file.sha256`,
   `file.md5`, `file.phash` and `denylist_entry.hash` are asserted to hold no
   value that differs from its own `lower()`. This is the half a write-path fix
   cannot reach: history has to be normalised too, and this checks the real

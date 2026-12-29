@@ -1,7 +1,10 @@
 import { listImagesWithoutThumbnail } from '@/db/queries/tasks';
 import { throwIfAborted } from '@/libs/abort';
+import { createLogger } from '@/libs/logger';
 import { storeThumbnail } from '@/libs/thumbnails';
 import type { TaskFunction } from '@/types/tasks';
+
+const log = createLogger('tasks');
 
 /** Each original is held in memory while it is resized. */
 const CONCURRENCY = 4;
@@ -20,7 +23,7 @@ export const createThumbnailsExecutor: TaskFunction = async (...args) => {
           if (await storeThumbnail(file)) results.created++;
         } catch (error) {
           results.failed++;
-          console.error(`[Task:createThumbnails] No Thumbnail for file ${file.id}:`, error);
+          log.error('Creating a Thumbnail failed', { fileId: file.id, error });
         }
       }),
     );

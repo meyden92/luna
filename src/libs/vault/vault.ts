@@ -1,6 +1,7 @@
 import { hkdfSync } from 'node:crypto';
 import { decryptWithKey, encryptWithKey } from '@/libs/encryption/field-encryption';
 import { env } from '@/libs/env';
+import { createLogger } from '@/libs/logger';
 import { setServerCdnUrlSource } from '@/libs/runtime-config';
 import { UserFacingError } from '@/libs/user-facing-error';
 import {
@@ -12,6 +13,8 @@ import {
   type VaultValue,
   vaultValueProblem,
 } from './registry';
+
+const log = createLogger('vault');
 
 /**
  * The Vault: deployment config and secrets stored encrypted in the database and
@@ -76,7 +79,7 @@ async function buildSnapshot(): Promise<Snapshot> {
     try {
       stored.set(row.name, { value: decryptWithKey(row.ciphertext, key, row.name), storedAt: row.updatedAt });
     } catch {
-      console.error(`[vault] ${row.name} cannot be decrypted with the current FORM_FIELD_ENCRYPTION_KEY`);
+      log.error('An entry cannot be decrypted with the current FORM_FIELD_ENCRYPTION_KEY', { entry: row.name });
       stored.set(row.name, { problem: 'Cannot be decrypted with the current master key. Set it again.', storedAt: row.updatedAt });
     }
   }

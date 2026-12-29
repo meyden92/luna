@@ -1,5 +1,6 @@
+import { createHash } from 'node:crypto';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { and, count, desc, eq, gte, lte, ne, sql } from 'drizzle-orm';
+import { and, count, desc, eq, getColumns, gte, lte, ne, sql } from 'drizzle-orm';
 import type { Locale } from '@/libs/locales';
 import { type AuditHandle, writeAuditLog } from '../audit';
 import { db } from '../client';
@@ -45,15 +46,12 @@ export function normaliseEmail(email: string): string {
 }
 
 /**
- * API token keys are lower-cased on read and on write, for the same reason.
- * Tightening this lookup would silently break existing tokens, so it was
- * checked first: `token.key` is in the transform's LOWERCASED set and both
- * production keys are 64-char lower-case hex, so normalisation matches every
- * historical value. `generateToken()` produces lower-case hex too, so the write
- * path was already canonical — normalising it is belt and braces, not a change.
+ * The stored form of an API token key. Keys are 256 random bits, so a plain
+ * SHA-256 cannot be guessed back and keeps the lookup an indexed equality.
+ * Lower-cased first, so a client may present its key in any case.
  */
-export function normaliseTokenKey(key: string): string {
-  return key.toLowerCase();
+export function hashTokenKey(key: string): string {
+  return createHash('sha256').update(key.toLowerCase()).digest('hex');
 }
 
 /**
@@ -185,25 +183,16 @@ export function listOwnedUploadsInRange({ ownerId, from, to }: { ownerId: string
     .where(and(eq(file.ownerId, ownerId), eq(file.isDeleted, false), gte(file.createdAt, from), lte(file.createdAt, to)));
 }
 
-/** Every API token the user owns, newest first. */
+/** Every API token the user owns, newest first, without the key hashes. */
 export function listUserTokens(userId: string, handle: AuditHandle = db) {
-  return handle.select().from(token).where(eq(token.userId, userId)).orderBy(desc(token.createdAt));
-}
-
-/**
- * One token by id, with the fields the ShareX config builder checks. The caller
- * asserts ownership, matching the behaviour it replaces: "not found", "not
- * enabled" and "unauthorised" stay three distinct errors.
- */
-export async function getTokenById(id: string, handle: AuditHandle = db) {
-  const [row] = await handle.select({ key: token.key, enabled: token.enabled, userId: token.userId }).from(token).where(eq(token.id, id));
-  return row;
+  const { keyHash: _keyHash, ...columns } = getColumns(token);
+  return handle.select(columns).from(token).where(eq(token.userId, userId)).orderBy(desc(token.createdAt));
 }
 
 /**
  * Creates an API token. Audited — issuing a credential is a deliberate act —
- * but `audit.ts` redacts `Token.key` from both snapshots (issue #27), so the
- * secret never reaches an audit row.
+ * but `audit.ts` redacts the key's hash from both snapshots. Only
+ * the hash is stored: the caller has to hand `key` to the user, once.
  */
 export async function createUserToken(
   { name, key, userId }: { name: string; key: string; userId: string },
@@ -212,7 +201,7 @@ export async function createUserToken(
 ) {
   const [row] = await handle
     .insert(token)
-    .values({ id: crypto.randomUUID(), name, key: normaliseTokenKey(key), userId })
+    .values({ id: crypto.randomUUID(), name, keyHash: hashTokenKey(key), userId })
     .returning();
   if (!row) throw new Error('Failed to create token');
 
@@ -274,17 +263,13 @@ export type ValidatedToken = typeof token.$inferSelect & { user: typeof user.$in
  * reaches into the joined `user` row (not deleted, not currently banned), which
  * the relational `where` DSL cannot express. `banExpires <= now` readmits a user
  * whose ban has lapsed, matching the Prisma predicate it replaces.
- *
- * The key is normalised here, on the read side, to pair with the normalisation
- * on the write side in `createUserToken` — normalising one side only is a
- * silent half-fix (issue #23).
  */
 export async function validateTokenKey(key: string, handle: AuditHandle = db): Promise<ValidatedToken | undefined> {
   const [row] = await handle
     .select()
     .from(token)
     .innerJoin(user, eq(user.id, token.userId))
-    .where(and(eq(token.key, normaliseTokenKey(key)), eq(token.enabled, true), isActiveUser()));
+    .where(and(eq(token.keyHash, hashTokenKey(key)), eq(token.enabled, true), isActiveUser()));
   return row ? { ...row.token, user: row.user } : undefined;
 }
 

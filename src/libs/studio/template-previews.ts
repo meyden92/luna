@@ -5,6 +5,7 @@ import { getOwnedOutput } from '@/db/queries/generations';
 import { getPlatformSettings } from '@/db/queries/platform-settings';
 import { getStudioSettings } from '@/db/queries/studio';
 import { copySource } from '@/libs/file-storage';
+import { createLogger } from '@/libs/logger';
 import { getPrivateSignedUrl, getS3, mainBucketObject } from '@/libs/S3Helper';
 import { renderStoragePath } from '@/libs/storage-paths';
 import { UserFacingError } from '@/libs/user-facing-error';
@@ -14,6 +15,8 @@ import { mediaKindOf, outputExtension } from './outputs';
 import { templateReferenceKeys } from './template-config';
 import type { FieldConfig, FileRef } from './types';
 import { referencesOf } from './variables';
+
+const log = createLogger('studio');
 
 /**
  * A Template's preview and reference images: private objects under the
@@ -150,7 +153,7 @@ export async function deleteTemplatePreviews(keys: string[]): Promise<void> {
   const { client, bucket } = getS3();
   await client
     .send(new DeleteObjectsCommand({ Bucket: bucket, Delete: { Objects: keys.map((Key) => ({ Key })), Quiet: true } }))
-    .catch((error) => console.error('[studio] Removing Template previews failed:', error));
+    .catch((error) => log.error('Removing Template previews failed', { error }));
 }
 
 /** The previews with URLs signed for the editor. */

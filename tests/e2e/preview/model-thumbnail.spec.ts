@@ -265,3 +265,33 @@ test('a picture that cannot be sent leaves the icon, and the next opening tries 
   await workerPage.keyboard.press('Escape');
   await expectCardPicture(workerPage, cube!.title);
 });
+
+test('a viewer too small for a good picture takes none, and the next opening in a larger window does', async ({
+  workerPage,
+  workerRequest,
+  db,
+}) => {
+  const [cube] = await listCubes(workerPage, workerRequest, ['cube']);
+  const large = workerPage.viewportSize()!;
+  let sent = 0;
+  workerPage.on('request', (request) => {
+    if (isThumbnailCall(request)) sent++;
+  });
+
+  await workerPage.setViewportSize({ width: 900, height: large.height });
+  await openCard(workerPage, cube!.title);
+  await expectModelLoaded(workerPage);
+  // Longer than taking and sending a picture takes.
+  await workerPage.waitForTimeout(3_000);
+  expect(sent).toBe(0);
+  expect(await thumbnailKey(db, cube!.id)).toBeNull();
+  await workerPage.keyboard.press('Escape');
+  await expect(previewOf(workerPage, cube!.title)).toBeHidden();
+  await expect(cardOf(workerPage, cube!.title).locator('svg.lucide-box')).toBeVisible();
+
+  await workerPage.setViewportSize(large);
+  await openCard(workerPage, cube!.title);
+  await expect.poll(() => thumbnailKey(db, cube!.id), { timeout: THUMBNAILS_TIMEOUT_MS }).toContain(cube!.id);
+  await workerPage.keyboard.press('Escape');
+  await expectCardPicture(workerPage, cube!.title);
+});

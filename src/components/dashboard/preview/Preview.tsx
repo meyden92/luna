@@ -49,6 +49,9 @@ const LOAD_MORE_THRESHOLD = 5;
 /** Horizontal travel a touch needs before it counts as a swipe. */
 const SWIPE_THRESHOLD_PX = 60;
 
+/** The shorter side, in device pixels, a 3D viewer needs for its picture to become the Thumbnail, which is never replaced. */
+const MIN_THUMBNAIL_VIEWER_PX = 400;
+
 /** A keystroke aimed at a field or a media player is its own — ← → seek there — not the Preview's. */
 function isTypingTarget(target: EventTarget | null): boolean {
   return (
@@ -268,6 +271,7 @@ export function Preview({
   const keepOpen = (event: React.MouseEvent) => event.stopPropagation();
 
   const takeMissingThumbnail = async (viewer: ModelViewerElement) => {
+    if (Math.min(viewer.clientWidth, viewer.clientHeight) * devicePixelRatio < MIN_THUMBNAIL_VIEWER_PX) return;
     try {
       const picture = await takeModelThumbnail(viewer);
       await saveModelThumbnail(queryClient, file.id, picture);

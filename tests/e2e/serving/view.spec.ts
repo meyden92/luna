@@ -16,7 +16,7 @@ const metaContent = (page: Page, attribute: 'property' | 'name', key: string) =>
   page.locator(`meta[${attribute}="${key}"]`).getAttribute('content');
 
 /**
- * Fetches a public bucket URL the page advertises. The CDN host (`host.docker.internal`) only resolves in the
+ * Fetches a public bucket URL the page advertises. The CDN host (`rustfs`) only resolves in the
  * browser, so the request goes to the same port on localhost; the bucket answers anonymous reads.
  */
 async function fetchPublicObject(page: Page, url: string) {

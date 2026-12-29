@@ -23,7 +23,7 @@ test('a public object in the bucket loads in the browser through CDN_URL', async
   await bucket.client.send(new PutObjectCommand({ Bucket: bucket.name, Key: key, Body: body, ContentType: 'text/plain' }));
 
   try {
-    // CDN_URL names host.docker.internal, which only the browser's resolver
+    // CDN_URL names rustfs, which only the browser's resolver
     // rule maps to the published RustFS port.
     const response = await page.goto(`${stack.E2E_CDN_URL}/${key}`);
     expect(response?.status()).toBe(200);

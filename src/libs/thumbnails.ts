@@ -12,8 +12,9 @@ const log = createLogger('thumbnails');
 type ThumbnailSource = { id: string; ownerId: string; url: string; private: boolean; inPrivateBucket: boolean };
 
 /**
- * Stores the Thumbnail of an image beside its original and records it. Reads the
- * original from storage unless the caller still holds it. Returns the key, or
+ * Stores the Thumbnail of a file beside its original and records it. It is made
+ * from `original`: the image itself, which is read from storage unless the
+ * caller still holds it, or the picture taken of a 3D model. Returns the key, or
  * null when the file was deleted or its privacy changed meanwhile.
  */
 export async function storeThumbnail(file: ThumbnailSource, original?: Uint8Array): Promise<string | null> {

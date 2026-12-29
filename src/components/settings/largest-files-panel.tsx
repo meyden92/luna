@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { thumbnailUrl } from '@/libs/file-urls';
+import { hasPicture, thumbnailUrl } from '@/libs/file-urls';
 import { formatSize, getFileIcon } from '@/libs/utils';
 import { getGallery } from '@/server/fns/files';
 import styles from './largest-files-panel.module.css';
@@ -43,14 +43,13 @@ export function LargestFilesPanel() {
           </TableHeader>
           <TableBody>
             {files.map((file) => {
-              const isImage = file.contentType.startsWith('image/');
               const Icon = getFileIcon(file.contentType);
               return (
                 <TableRow key={file.id}>
                   <TableCell>
                     <div className={styles.fileCell}>
                       <div className={styles.thumb}>
-                        {isImage ? (
+                        {hasPicture(file.contentType, file.thumbnailKey) ? (
                           <img
                             src={thumbnailUrl(file)}
                             alt=""

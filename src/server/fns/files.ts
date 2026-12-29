@@ -13,6 +13,7 @@ import {
 import { getOwnedFolder } from '@/db/queries/folders';
 import { getPlatformSettings } from '@/db/queries/platform-settings';
 import { queueExplicitAnalyses } from '@/libs/assistant/analysis';
+import { isModel3d } from '@/libs/model-3d';
 import { getCdnUrl } from '@/libs/runtime-config';
 import {
   analyseFilesSchema,
@@ -70,6 +71,43 @@ export const setFilePrivacy = createServerFn({ method: 'POST' })
     const { changeFilePrivacy } = await import('@/libs/file-privacy');
     await changeFilePrivacy(fileInfo, data.isPrivate, userId);
     return { id: fileInfo.id, isPrivate: data.isPrivate };
+  });
+
+/** What a browser may send as the picture of a 3D model. */
+const MAX_MODEL_PICTURE_BYTES = 5 * 1024 * 1024;
+
+function readModelPicture(data: unknown): { fileId: string; image: File } {
+  if (!(data instanceof FormData)) throw new Error('Expected FormData');
+  const fileId = data.get('fileId');
+  const image: unknown = data.get('image');
+  if (typeof fileId !== 'string' || !fileId || !(image instanceof File)) throw new Error('Expected a file id and a picture');
+  if (image.size > MAX_MODEL_PICTURE_BYTES) throw new Error('The picture is too large');
+  return { fileId, image };
+}
+
+/**
+ * Stores the picture the owner's browser took of a 3D model as its Thumbnail.
+ * The body is FormData: `fileId`, and the picture as `image`. A 3D model that
+ * has a Thumbnail keeps it. `thumbnailKey` is null when the file was deleted or
+ * its privacy changed meanwhile.
+ */
+export const setModelThumbnail = createServerFn({ method: 'POST' })
+  .middleware(appMiddleware({ auth: 'user' }))
+  .validator((data: FormData) => readModelPicture(data))
+  .handler(async ({ data, context }): Promise<{ id: string; thumbnailKey: string | null }> => {
+    const file = await getOwnedFile(data.fileId, userIdFromCtx(context));
+    if (!file || file.isDeleted || file.moderationStatus === 'quarantined' || !isModel3d(file.contentType)) {
+      throw new Error('Not authorized to set the Thumbnail of this file');
+    }
+    if (file.thumbnailKey) return { id: file.id, thumbnailKey: file.thumbnailKey };
+
+    const { checkModerationGate } = await import('@/libs/moderation/hash-gate');
+    const { storeThumbnail } = await import('@/libs/thumbnails');
+    const picture = new Uint8Array(await data.image.arrayBuffer());
+    // Not the type the client declares: anything but an image type would skip the perceptual hash.
+    const gate = await checkModerationGate(picture, 'image/webp');
+    if (!gate.allowed) throw new Error('Thumbnail rejected by moderation policy');
+    return { id: file.id, thumbnailKey: await storeThumbnail(file, picture) };
   });
 
 /**

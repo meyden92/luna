@@ -2,7 +2,7 @@ import { Check, Copy, Link2, Lock, Maximize2, MoreHorizontal, Play } from 'lucid
 import * as React from 'react';
 import { FILE_DRAG_TYPE } from '@/components/dashboard/file-drag';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { fileUrl, thumbnailUrl } from '@/libs/file-urls';
+import { fileUrl, hasPicture, thumbnailUrl } from '@/libs/file-urls';
 import { PREVIEW_MEDIA_ATTR } from '@/libs/preview-morph';
 import { cn, getFileIcon } from '@/libs/utils';
 import type { GalleryFile } from '@/types/project';
@@ -141,7 +141,7 @@ const FileCard = React.memo(function FileCard({
         className={styles.media}
         {...{ [PREVIEW_MEDIA_ATTR]: file.id }}
       >
-        {isImage ? (
+        {hasPicture(file.contentType, file.thumbnailKey) ? (
           <img
             src={thumbnailUrl(file)}
             alt=""

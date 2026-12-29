@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from '@tanstack/react-router';
 import { Upload } from 'lucide-react';
 import * as React from 'react';
 import { toast } from 'sonner';
+import { ModelThumbnailer } from '@/components/uploader/ModelThumbnailer';
 import { type UploadPrivacy, type UploadQueueItem, UploadSheet } from '@/components/uploader/UploadSheet';
 import { getUploadValidationError, UploadError, uploadFile } from '@/components/uploader/upload-transport';
 import { useFolders } from '@/contexts/FoldersContext';
@@ -10,6 +11,7 @@ import { type UploadSheetApi, UploadSheetContext } from '@/contexts/upload-sheet
 import { useCallbackRef } from '@/hooks/use-callback-ref';
 import { useEventListener } from '@/hooks/use-event-listener';
 import { insertGalleryFile, refreshGalleryTotals } from '@/libs/gallery-cache';
+import { isModel3d } from '@/libs/model-3d';
 import { queryKeys } from '@/libs/query-keys';
 import { buildViewUrl } from '@/libs/view-link';
 import { startViewTransition } from '@/libs/view-transition';
@@ -33,6 +35,9 @@ function makeQueueItem(file: File): UploadQueueItem {
     previewUrl: file.type.startsWith('image/') ? URL.createObjectURL(file) : null,
   };
 }
+
+/** A 3D model just uploaded, with the local file its Thumbnail is taken from. */
+type UploadedModel = { id: string; file: File };
 
 function revokePreviews(items: readonly UploadQueueItem[]): void {
   for (const item of items) {
@@ -65,6 +70,7 @@ export function UploadSheetProvider({ children }: { children: React.ReactNode })
   const [copyLink, setCopyLink] = React.useState(true);
   const [busy, setBusy] = React.useState(false);
   const [dragging, setDragging] = React.useState(false);
+  const [untakenModels, setUntakenModels] = React.useState<readonly UploadedModel[]>([]);
 
   // The folder Files currently has open, remembered so the next upload defaults
   // to it. A ref because Files writes it from an effect and nothing re-renders
@@ -255,6 +261,10 @@ export function UploadSheetProvider({ children }: { children: React.ReactNode })
     const copied = copiedFile ? await copyFileLink(copiedFile) : false;
 
     await revealInFiles(uploaded);
+    const models = results.flatMap(({ item, file }) =>
+      file && isModel3d(file.contentType) && !file.thumbnailKey ? [{ id: file.id, file: item.file }] : [],
+    );
+    setUntakenModels((current) => [...current, ...models]);
 
     if (failed.length === 0) {
       toast.success(copied ? 'Uploaded · link copied' : `Uploaded ${uploaded.length} ${uploaded.length === 1 ? 'file' : 'files'}`);
@@ -273,6 +283,9 @@ export function UploadSheetProvider({ children }: { children: React.ReactNode })
     }),
     [openStable],
   );
+
+  // One at a time, which keeps a batch from loading several large 3D models at once.
+  const [nextModel] = untakenModels;
 
   return (
     <UploadSheetContext.Provider value={api}>
@@ -299,6 +312,15 @@ export function UploadSheetProvider({ children }: { children: React.ReactNode })
         onCopyLinkChange={setCopyLink}
         onUpload={startUpload}
       />
+
+      {nextModel && (
+        <ModelThumbnailer
+          key={nextModel.id}
+          fileId={nextModel.id}
+          file={nextModel.file}
+          onDone={() => setUntakenModels((current) => current.filter((model) => model.id !== nextModel.id))}
+        />
+      )}
 
       {/* Only while the sheet is shut: with it open the drop zone already says
           where the files are going. */}

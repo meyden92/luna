@@ -1,3 +1,4 @@
+import { isModel3d } from './model-3d';
 import { getCDNImage } from './utils';
 
 type LinkedFile = { id: string; ownerId: string; url: string; private: boolean };
@@ -12,7 +13,12 @@ export function fileUrl(file: LinkedFile): string {
   return file.private ? ownFileUrl(file.id) : getCDNImage(`/${file.ownerId}/${file.url}`);
 }
 
-/** The Thumbnail of an image, or the original while it has none. */
+/** Whether a file can be shown as a picture: an image always, a 3D model once it has a Thumbnail. */
+export function hasPicture(contentType: string | null, thumbnailKey: string | null): boolean {
+  return Boolean(contentType?.startsWith('image/')) || (isModel3d(contentType) && thumbnailKey !== null);
+}
+
+/** The Thumbnail of a file, or the original while it has none, so ask `hasPicture` first unless the file is an image. */
 export function thumbnailUrl(file: LinkedFile & { thumbnailKey: string | null }): string {
   if (!file.thumbnailKey) return fileUrl(file);
   return file.private ? `${ownFileUrl(file.id)}?thumbnail` : getCDNImage(`/${file.thumbnailKey}`);

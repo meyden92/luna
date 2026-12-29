@@ -6,7 +6,8 @@ import { file } from '../../../src/db/schema/files';
 import type { TestDb } from '../fixtures/db';
 import { test } from '../fixtures/test';
 import { untilHydrated } from '../utils/hydration';
-import { uniquePrefix } from '../utils/own-files';
+import { sendThumbnail, THUMBNAILS_TIMEOUT_MS, thumbnailFnUrl } from '../utils/model-thumbnails';
+import { uniquePrefix, uploadOwnFiles } from '../utils/own-files';
 
 // The denylist only ever holds hashes of images made inside these tests, so no other spec's upload can match.
 // The tests run in order: the last one rescans every stored file.
@@ -163,6 +164,43 @@ test('a pHash entry rejects a near-duplicate image with its distance and escalat
   await row.getByRole('button', { name: 'Escalate' }).click();
   await expect(row.getByRole('cell', { name: 'escalated', exact: true })).toBeVisible();
   expect(await storedRow(db, title)).toMatchObject({ private: true, moderationStatus: 'quarantined' });
+});
+
+test('a denylisted picture is refused as the Thumbnail of a 3D model, whatever type it declares', async ({
+  adminPage,
+  corpus,
+  db,
+  workerPage,
+  workerRequest,
+}) => {
+  test.setTimeout(THUMBNAILS_TIMEOUT_MS * 2);
+  const stripes = await sharp(
+    Buffer.from(Array.from({ length: 64 * 64 }, (_, index) => (Math.floor(index / 64 / 8) % 2 === 0 ? 255 : 0))),
+    { raw: { width: 64, height: 64, channels: 1 } },
+  )
+    .png()
+    .toBuffer();
+  const pattern = await averageHash(stripes);
+  // As above, the entry blocks every image within 8 bits of it for the rest of the run.
+  for (const entry of corpus.byKind('image')) {
+    expect(distance(pattern, await averageHash(entry.path)), `${entry.name} stays clear of the stripes`).toBeGreaterThan(8);
+  }
+  await addDenylistEntry(adminPage, 'pHash', pattern);
+  const prefix = uniquePrefix('mod-model');
+  const url = await thumbnailFnUrl(workerPage, `${prefix} first.glb`);
+  const [model] = await uploadOwnFiles(workerRequest, prefix, [corpus.file('cube.glb')]);
+  const wholeRow = async () => (await db.select().from(file).where(eq(file.id, model!.id)))[0];
+  const before = await wholeRow();
+
+  for (const declared of ['image/webp', 'application/octet-stream']) {
+    expect(await sendThumbnail(workerRequest, url, model!.id, stripes, declared), declared).toEqual({ refused: true, key: null });
+  }
+  expect(await wholeRow()).toEqual(before);
+  expect(before).toMatchObject({ moderationStatus: 'clear', thumbnailKey: null });
+
+  await adminPage.goto('/admin/moderation');
+  await expect(adminPage.getByRole('cell', { name: pattern, exact: true })).toBeVisible();
+  await expect(adminPage.getByRole('row').filter({ hasText: model!.title })).toHaveCount(0);
 });
 
 test('rescanning quarantines a stored file whose hash was denylisted after the upload', async ({ adminPage, db, workerRequest }) => {

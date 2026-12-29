@@ -1,0 +1,17 @@
+@layer components {
+  /*
+   * `<model-viewer>` loads and draws only what has a size and is inside the
+   * viewport, so this is transparent and under the page rather than hidden.
+   */
+  .root {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: -1;
+    /* The long edge of a stored Thumbnail. */
+    width: 800px;
+    height: 800px;
+    opacity: 0;
+    pointer-events: none;
+  }
+}

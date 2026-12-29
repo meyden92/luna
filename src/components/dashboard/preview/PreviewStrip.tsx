@@ -1,9 +1,10 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Check } from 'lucide-react';
 import { memo, useEffect, useRef } from 'react';
+import { hasPicture } from '@/libs/file-urls';
 import { getFileIcon } from '@/libs/utils';
 import styles from './PreviewStrip.module.css';
-import { isPreviewImage, type PreviewFile, previewThumbnailUrl } from './preview-file';
+import { type PreviewFile, previewThumbnailUrl } from './preview-file';
 
 type PreviewStripProps = {
   files: readonly PreviewFile[];
@@ -41,7 +42,7 @@ const Thumbnail = memo(function Thumbnail({
       onClick={() => onNavigate(file.id)}
     >
       <div className={styles.frame}>
-        {isPreviewImage(file.mimeType) ? (
+        {hasPicture(file.mimeType, file.thumbnailKey) ? (
           <img
             src={previewThumbnailUrl(file)}
             alt={file.name}

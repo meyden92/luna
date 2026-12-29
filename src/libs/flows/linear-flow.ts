@@ -1,4 +1,4 @@
-import { type FlowGraph, type FlowNode, flowDraftGraphSchema } from '@/schemas/flow-schema';
+import { type FlowGraph, type FlowNode, flowDraftGraphSchema, TRIGGER_TYPES, type TriggerType } from '@/schemas/flow-schema';
 
 /**
  * The automations builder's view of a flow: one trigger and an ordered chain of
@@ -10,31 +10,15 @@ import { type FlowGraph, type FlowNode, flowDraftGraphSchema } from '@/schemas/f
  * mapping so the sentence summary and the cards cannot drift apart.
  */
 
-/** Trigger kinds, in the order the "When" select offers them. */
-export const TRIGGER_TYPES = ['upload', 'analysed', 'view', 'form-submit', 'schedule', 'manual'] as const;
-export type TriggerType = (typeof TRIGGER_TYPES)[number];
-
 export const TRIGGER_LABELS: Record<TriggerType, string> = {
   upload: 'A file is uploaded',
   analysed: 'A file is analysed',
-  view: 'A file is opened',
-  'form-submit': 'Someone submits a form share',
-  schedule: 'On a schedule',
-  manual: 'I run it manually',
 };
 
-/**
- * The same triggers as they read mid-sentence in the summary. Lowercasing the
- * labels above would leave "When i run it manually", so the forms are written
- * out and "I" keeps its capital.
- */
+/** The same triggers as they read mid-sentence in the summary. */
 const TRIGGER_SUMMARY_LABELS: Record<TriggerType, string> = {
   upload: 'a file is uploaded',
   analysed: 'a file is analysed',
-  view: 'a file is opened',
-  'form-submit': 'someone submits a form share',
-  schedule: 'on a schedule',
-  manual: 'I run it manually',
 };
 
 /** Every node but the trigger is a step. */
@@ -65,7 +49,7 @@ export type LinearFlow = { trigger: TriggerType; steps: StepNode[] };
 
 const TRIGGER_NODE_ID = 'trigger';
 
-function isTriggerType(value: string): value is TriggerType {
+export function isTriggerType(value: string): value is TriggerType {
   return (TRIGGER_TYPES as readonly string[]).includes(value);
 }
 

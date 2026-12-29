@@ -93,6 +93,7 @@ function EmbedPreview({ file }: { file: PublicEmbedFile }) {
     return (
       <div className={styles.model}>
         <ModelContainer
+          key={file.id}
           src={file.cdnUrl}
           label={file.title || 'Untitled 3D model'}
           fallback={noPreview}

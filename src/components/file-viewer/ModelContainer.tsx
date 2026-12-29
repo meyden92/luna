@@ -11,35 +11,32 @@ interface ModelContainerProps extends ModelViewerProps {
   fallback: ReactNode;
 }
 
-/** A 3D model filling its parent, which has to have a height: a spinner first, then the viewer or `fallback`. */
-export default function ModelContainer(props: ModelContainerProps) {
-  return (
-    <LoadingModel
-      key={props.src}
-      {...props}
-    />
-  );
-}
+/**
+ * A 3D model filling its parent, which has to have a height: a spinner first, then the viewer or `fallback`.
+ * Give it a `key` per file: a new `src` counts as a new address of the same 3D model, such as a newly signed one,
+ * and is only loaded if the one before failed.
+ */
+export default function ModelContainer({ src, label, fallback, onLoad, onError }: ModelContainerProps) {
+  const [shown, setShown] = useState<{ src: string; status: 'loading' | 'loaded' | 'failed' }>({ src, status: 'loading' });
+  if (shown.status === 'failed' && shown.src !== src) setShown({ src, status: 'loading' });
 
-function LoadingModel({ src, label, fallback, onLoad, onError }: ModelContainerProps) {
-  const [status, setStatus] = useState<'loading' | 'loaded' | 'failed'>('loading');
-
-  if (status === 'failed') return fallback;
+  if (shown.status === 'failed') return fallback;
 
   return (
     <div className={styles.root}>
-      {status === 'loading' && <Spinner className={styles.spinner} />}
+      {shown.status === 'loading' && <Spinner className={styles.spinner} />}
       <ClientOnly>
         <Suspense>
           <ModelViewer
-            src={src}
+            key={shown.src}
+            src={shown.src}
             label={label}
             onLoad={(viewer) => {
-              setStatus('loaded');
+              setShown({ src: shown.src, status: 'loaded' });
               onLoad?.(viewer);
             }}
             onError={() => {
-              setStatus('failed');
+              setShown({ src: shown.src, status: 'failed' });
               onError?.();
             }}
           />

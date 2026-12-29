@@ -349,6 +349,7 @@ function FilePreview({ info, cdnUrl, onPrivateUrlExpired }: { info: ViewableFile
     return (
       <div className={styles.model}>
         <ModelContainer
+          key={info.id}
           src={cdnUrl}
           label={info.title || 'Untitled 3D model'}
           fallback={noPreview}

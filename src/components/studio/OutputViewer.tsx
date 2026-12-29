@@ -74,6 +74,7 @@ export function OutputViewer({ output }: { output: OutputView }) {
       return (
         <div className={styles.model}>
           <ModelContainer
+            key={output.id}
             src={output.url}
             label={label}
             fallback={<p className={styles.unavailable}>This 3D model can’t be shown</p>}

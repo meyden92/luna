@@ -56,7 +56,7 @@ function isTypingTarget(target: EventTarget | null): boolean {
   );
 }
 
-/** Whether an event or the focus is on the 3D model on the stage, whose viewer has its own wheel and arrow keys. */
+/** Whether an event is on the 3D model on the stage, whose viewer has its own wheel and arrow keys. */
 function isOnModel(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && target.closest('model-viewer') !== null;
 }
@@ -228,20 +228,21 @@ export function Preview({
 
     const trapTab = (event: KeyboardEvent) => {
       if (event.key !== 'Tab' || !container) return;
-      const focusable = container.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])');
+      const focusable = container.querySelectorAll<HTMLElement>(
+        'model-viewer, a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      );
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
       if (!first || !last) {
         event.preventDefault();
         return;
       }
-      // The 3D model comes before `first`, but its focusable part is inside a shadow root the query cannot see.
-      if (event.shiftKey && (document.activeElement === first || isOnModel(document.activeElement))) {
+      if (event.shiftKey && document.activeElement === first) {
         event.preventDefault();
         last.focus();
       } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
+        // The browser's own Tab then goes on to `first`. A 3D model ignores `focus()`: what takes it is in its shadow root.
+        container.focus();
       }
     };
 

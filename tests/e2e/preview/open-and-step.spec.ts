@@ -3,7 +3,7 @@ import { corpusFile } from '../fixtures/corpus';
 import { test } from '../fixtures/test';
 import { fileCards } from '../utils/files-screen';
 import { clickUntil } from '../utils/hydration';
-import { expectModelLoaded, expectModelTurns } from '../utils/model-viewer';
+import { expectModelLoaded, expectModelTurns, expectTurnedBy } from '../utils/model-viewer';
 import { cardOf, openOwnFiles, uniquePrefix, uploadOwnFiles } from '../utils/own-files';
 import { galleryFileIds, previewCounter, previewOf } from '../utils/preview';
 
@@ -146,18 +146,6 @@ test.describe('a 3D model on the stage', () => {
   const fieldOfView = (page: Page) =>
     page.locator('model-viewer').evaluate((viewer: HTMLElement & { getFieldOfView(): number }) => viewer.getFieldOfView());
 
-  /** Checks that `act` turns the 3D model. The camera also moves by itself, so only a move put down to the user counts. */
-  async function expectTurnedBy(page: Page, act: () => Promise<unknown>) {
-    const viewer = page.locator('model-viewer');
-    await viewer.evaluate((element) => {
-      delete element.dataset.turnedByUser;
-      element.addEventListener('camera-change', (event) => {
-        if ((event as CustomEvent<{ source: string }>).detail.source === 'user-interaction') element.dataset.turnedByUser = '';
-      });
-    });
-    await act();
-    await expect(viewer).toHaveAttribute('data-turned-by-user', '');
-  }
   // `toBeFocused` looks inside the element's shadow root, so it never holds for the element itself.
   const modelHasFocus = (page: Page) => page.evaluate(() => document.activeElement?.tagName === 'MODEL-VIEWER');
 
@@ -219,33 +207,40 @@ test.describe('a 3D model on the stage', () => {
     await workerPage.mouse.down();
     await workerPage.mouse.move(beside.x, beside.y, { steps: 5 });
     await workerPage.mouse.up();
-    await expect(model).toBeVisible();
+    // A Preview on its way out is still visible, but no longer takes a drag.
+    await expectModelTurns(workerPage);
 
     await workerPage.mouse.click(beside.x, beside.y);
     await expect(model).toBeHidden();
   });
 
-  test('Tab stays in the Preview from the 3D model', async ({ workerPage, workerRequest }) => {
+  test('Tab goes round the Preview, 3D model included', async ({ workerPage, workerRequest }) => {
     const { model } = await openModelBetween(workerPage, workerRequest);
     const { onModel } = await pointsOnStage(workerPage);
+    const lastControl = model.getByRole('button', { name: 'Delete file' });
 
     await workerPage.mouse.click(onModel.x, onModel.y);
     await expect.poll(() => modelHasFocus(workerPage)).toBe(true);
     await workerPage.keyboard.press('Shift+Tab');
-    await expect.poll(() => modelHasFocus(workerPage)).toBe(false);
-    expect(await model.evaluate((dialog) => dialog.contains(document.activeElement))).toBe(true);
+    await expect(lastControl).toBeFocused();
+    await workerPage.keyboard.press('Tab');
+    await expect.poll(() => modelHasFocus(workerPage)).toBe(true);
+
+    await workerPage.keyboard.press('Tab');
+    await expect(model.getByRole('button', { name: 'Previous file' })).toBeFocused();
+    await workerPage.keyboard.press('Shift+Tab');
+    await expect.poll(() => modelHasFocus(workerPage)).toBe(true);
   });
 
-  test('stepping on or closing while a 3D model loads shows the right file and no error', async ({ workerPage, workerRequest }) => {
+  test('closing or stepping on while a 3D model loads shows the right file and no error', async ({ workerPage, workerRequest }) => {
     const errors: string[] = [];
     workerPage.on('pageerror', (error) => errors.push(error.message));
     const prefix = uniquePrefix('pv-3d-loading');
-    const cube = corpusFile('cube.glb');
-    const titles = ['first', 'second'].map((name) => `${prefix} ${name}.glb`);
-    for (const title of titles) await uploadOwnFiles(workerRequest, prefix, [cube], { titleFor: () => title });
-    const [older, newer] = titles.map((title) => previewOf(workerPage, title));
+    const [olderTitle, newerTitle] = [`${prefix} first.glb`, `${prefix} second.glb`];
+    for (const title of [olderTitle, newerTitle]) {
+      await uploadOwnFiles(workerRequest, prefix, [corpusFile('cube.glb')], { titleFor: () => title });
+    }
 
-    // The first request for a 3D model hangs until released; later ones answer.
     const held: (() => Promise<void>)[] = [];
     let hold = true;
     await workerPage.route(/\.glb/, async (route) => {
@@ -253,25 +248,25 @@ test.describe('a 3D model on the stage', () => {
       else await route.continue();
     });
     const releaseHeld = () => Promise.all(held.splice(0).map((release) => release()));
+    // The viewer keeps what it has loaded, so each file opened here is one this page has not loaded yet.
+    const openWhileHeld = async (title: string) => {
+      await clickUntil(cardOf(workerPage, title), previewOf(workerPage, title));
+      await expect.poll(() => held.length, { timeout: 30_000 }).toBeGreaterThan(0);
+    };
 
     await openOwnFiles(workerPage, prefix, 2);
-    await clickUntil(cardOf(workerPage, titles[1]!), newer!);
-    await expect.poll(() => held.length, { timeout: 30_000 }).toBeGreaterThan(0);
+    await openWhileHeld(olderTitle);
+    await workerPage.keyboard.press('Escape');
+    await expect(previewOf(workerPage, olderTitle)).toBeHidden();
+    await releaseHeld();
+
+    await openWhileHeld(newerTitle);
     hold = false;
     await workerPage.keyboard.press('ArrowRight');
-    await expect(older!).toBeVisible();
+    await expect(previewOf(workerPage, olderTitle)).toBeVisible();
     await releaseHeld();
     await expectModelLoaded(workerPage);
-    await expect(workerPage.locator('model-viewer')).toHaveJSProperty('alt', titles[0]!);
-
-    hold = true;
-    await workerPage.keyboard.press('ArrowLeft');
-    await expect(newer!).toBeVisible();
-    await expect(workerPage.locator('model-viewer')).toHaveJSProperty('alt', titles[1]!);
-    await workerPage.keyboard.press('Escape');
-    await expect(newer!).toBeHidden();
-    await releaseHeld();
-    await expect(cardOf(workerPage, titles[1]!)).toBeVisible();
+    await expect(workerPage.locator('model-viewer')).toHaveJSProperty('alt', olderTitle);
     expect(errors).toEqual([]);
   });
 

@@ -16,22 +16,29 @@ export async function expectModelLoaded(page: Page | FrameLocator): Promise<void
   await expect(page.getByRole('status', { name: 'Loading' })).toHaveCount(0);
 }
 
-/** Drags across the 3D model as a visitor would and checks that the camera went around it. */
-export async function expectModelTurns(page: Page): Promise<void> {
+/** Checks that `act` turns the 3D model. The camera also moves by itself, so only a move it puts down to the user counts. */
+export async function expectTurnedBy(page: Page, act: () => Promise<unknown>): Promise<void> {
   const viewer = page.locator('model-viewer');
-  // The camera also moves by itself (the viewer wiggles to invite a drag), so only a move it puts down to the user counts.
-  await viewer.evaluate((element: ViewerElement) =>
+  await viewer.evaluate((element: ViewerElement) => {
+    element.turnedByUser = false;
     element.addEventListener('camera-change', (event) => {
       if ((event as CustomEvent<{ source: string }>).detail.source === 'user-interaction') element.turnedByUser = true;
-    }),
-  );
-  const box = (await viewer.boundingBox())!;
-  const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-  await page.mouse.move(middle.x, middle.y);
-  await page.mouse.down();
-  await page.mouse.move(middle.x + 100, middle.y, { steps: 5 });
-  await page.mouse.up();
+    });
+  });
+  await act();
   await expect(viewer).toHaveJSProperty('turnedByUser', true);
+}
+
+/** Drags across the 3D model as a visitor would and checks that the camera went around it. */
+export async function expectModelTurns(page: Page): Promise<void> {
+  const box = (await page.locator('model-viewer').boundingBox())!;
+  const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  await expectTurnedBy(page, async () => {
+    await page.mouse.move(middle.x, middle.y);
+    await page.mouse.down();
+    await page.mouse.move(middle.x + 100, middle.y, { steps: 5 });
+    await page.mouse.up();
+  });
 }
 
 /** Remembers the page's WebGL contexts, so `loseWebGl` can take them away. Call it before opening the file. */

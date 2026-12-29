@@ -2,6 +2,7 @@ import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { storageByKind, storageUsage } from '@/db/queries/files';
 import { userStorageQuotaMiB } from '@/db/queries/storage';
+import type { StorageKind } from '@/libs/file-kinds';
 import { storageQuotaMiBToBytes } from '@/libs/storage-quota';
 import { getConfig, vaultVersion } from '@/libs/vault/vault';
 import { userIdFromCtx } from '@/server/middleware/context-helpers';
@@ -68,7 +69,7 @@ export const getStorageUsage = createServerFn({ method: 'GET' })
       totalBytes: number;
       fileCount: number;
       quotaBytes: number;
-      byKind: { image: number; video: number; audio: number; other: number };
+      byKind: Record<StorageKind, number>;
     }> => {
       const userId = userIdFromCtx(context);
       const [{ totalBytes, fileCount }, quotaMiB, byKind] = await Promise.all([

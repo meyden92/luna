@@ -1,13 +1,19 @@
 import { readFileSync } from 'node:fs';
 import { expect, type Page } from '@playwright/test';
+import { eq } from 'drizzle-orm';
+import { file } from '../../../src/db/schema/files';
 import { test } from '../fixtures/test';
 import { fixtureUser } from '../fixtures/users';
+import { packGlb, unpackGlb } from '../stack/fal-fake/glb';
 import { clickUntil, untilHydrated } from '../utils/hydration';
+import { expectCardPicture, glbPart, THUMBNAILS_TIMEOUT_MS, uploadThroughSheet } from '../utils/model-thumbnails';
+import { expectModelLoaded, expectModelTurns, MODEL_FAILURES } from '../utils/model-viewer';
+import { openCardMenu, openOwnFiles, uniquePrefix, uploadOwnFiles } from '../utils/own-files';
 import { servedFile } from '../utils/served-files';
 import { submitLoginForm } from '../utils/sign-in';
 
 // The public file page, `/view/<id>`, as a visitor and as signed-in users. The data is the gallery user's seeded
-// files (read only, so nothing here uploads or changes anything).
+// files (read only); a test that needs a Thumbnail or changes a file uploads its own as the worker user.
 
 const metaContent = (page: Page, attribute: 'property' | 'name', key: string) =>
   page.locator(`meta[${attribute}="${key}"]`).getAttribute('content');
@@ -21,6 +27,24 @@ async function fetchPublicObject(page: Page, url: string) {
   reachable.hostname = '127.0.0.1';
   const response = await page.request.get(reachable.toString());
   return { status: response.status(), contentType: response.headers()['content-type'], body: await response.body() };
+}
+
+/** Records the URLs the page requests over HTTP, whether or not they succeed. */
+function recordRequests(page: Page): URL[] {
+  const requested: URL[] = [];
+  page.on('request', (request) => {
+    if (request.url().startsWith('http')) requested.push(new URL(request.url()));
+  });
+  return requested;
+}
+
+/** `cube.glb` with a texture on another host. */
+function cubeWithTextureAt(uri: string, cube: Buffer): Buffer {
+  const { gltf, binary } = unpackGlb(cube);
+  gltf.images = [{ uri }];
+  gltf.textures = [{ source: 0 }];
+  gltf.materials[0].pbrMetallicRoughness.baseColorTexture = { index: 0 };
+  return Buffer.from(packGlb(gltf, binary));
 }
 
 test.describe('a public file', () => {
@@ -102,13 +126,91 @@ test.describe('a public file', () => {
     expect(served.body.equals(publicTone.bytes)).toBe(true);
   });
 
+  test('a 3D model loads and can be turned', async ({ page, gallery, db }) => {
+    const cube = await servedFile(gallery, db, 'cube.glb', { private: false });
+    await page.goto(`/view/${cube.id}`);
+
+    await expect(page.getByText('04 · 3D MODEL', { exact: true })).toBeVisible();
+    await expectModelLoaded(page);
+    await expectModelTurns(page);
+  });
+
+  test('a Draco-compressed 3D model opens with a decoder from LunaShare', async ({ page, stack, gallery, db }) => {
+    const stackHosts = [stack.E2E_BASE_URL, stack.E2E_CDN_URL].map((url) => new URL(url).host);
+    const cube = await servedFile(gallery, db, 'cube.glb', { private: false });
+    const dracoCube = await servedFile(gallery, db, 'cube-draco.glb', { private: false });
+    const requested = recordRequests(page);
+    const decoders = () => requested.map((url) => url.pathname).filter((path) => path.startsWith('/model-viewer/'));
+
+    await page.goto(`/view/${cube.id}`);
+    await expectModelLoaded(page);
+    expect(decoders()).toEqual([]);
+
+    await page.goto(`/view/${dracoCube.id}`);
+    await expectModelLoaded(page);
+    expect(decoders().sort()).toEqual(['/model-viewer/draco/draco_decoder.wasm', '/model-viewer/draco/draco_wasm_wrapper.js']);
+    expect(requested.filter((url) => !stackHosts.includes(url.host)).map(String)).toEqual([]);
+  });
+
+  test('a 3D model cannot make the page request another host', async ({ page, gallery, db }) => {
+    const cube = await servedFile(gallery, db, 'cube.glb', { private: false });
+    const requested = recordRequests(page);
+    let served = 0;
+    await page.route(/cube.*\.glb/, async (route) => {
+      await route.fulfill({
+        contentType: 'model/gltf-binary',
+        headers: { 'access-control-allow-origin': '*' },
+        body: cubeWithTextureAt('https://elsewhere.test/texture.png', cube.bytes),
+      });
+      served++;
+    });
+    await page.goto(`/view/${cube.id}`);
+
+    await expectModelLoaded(page);
+    expect(served, 'the 3D model with the texture was served').toBeGreaterThan(0);
+    expect(requested.filter((url) => url.host === 'elsewhere.test')).toEqual([]);
+  });
+
+  for (const failure of MODEL_FAILURES) {
+    test(`${failure.name} ends in the notice and the download`, async ({ page, gallery, db }) => {
+      const cube = await servedFile(gallery, db, 'cube.glb', { private: false });
+      await failure.apply(page);
+      await page.goto(`/view/${cube.id}`);
+
+      await expect(page.getByText('This file has no in-browser preview. Use the download button to open it.')).toBeVisible({
+        timeout: 30_000,
+      });
+      await expect(page.getByRole('status', { name: 'Loading' })).toHaveCount(0);
+      await expect(page.locator('model-viewer')).toHaveCount(0);
+      await expect(page.getByRole('link', { name: 'Download original' })).toBeVisible();
+    });
+  }
+
+  test('only a 3D model makes the page request the 3D viewer', async ({ page, gallery, db }) => {
+    const cube = await servedFile(gallery, db, 'cube.glb', { private: false });
+    const image = await servedFile(gallery, db, 'forest-path.jpg', { private: false });
+    const viewerRequests: string[] = [];
+    page.on('request', (request) => {
+      if (/\/ModelViewer-[^/]*\.js/.test(request.url())) viewerRequests.push(request.url());
+    });
+
+    await page.goto(`/view/${image.id}`);
+    await untilHydrated(page.getByRole('button', { name: 'Embed' }));
+    await page.waitForLoadState('networkidle');
+    expect(viewerRequests).toEqual([]);
+
+    await page.goto(`/view/${cube.id}`);
+    await expectModelLoaded(page);
+    expect(viewerRequests).not.toEqual([]);
+  });
+
   for (const name of ['document.pdf', 'notes.txt', 'Ünïcödé 🌙 holiday notes.txt']) {
     test(`${name} has no in-browser preview, only its download`, async ({ page, gallery, db }) => {
       const other = await servedFile(gallery, db, name, { private: false });
       await page.goto(`/view/${other.id}`);
 
       await expect(page.getByRole('heading', { level: 1, name: other.title })).toBeVisible();
-      await expect(page.getByText('04 · FILE', { exact: true })).toBeVisible();
+      await expect(page.getByText('05 · FILE', { exact: true })).toBeVisible();
       await expect(page.getByText('This file has no in-browser preview. Use the download button to open it.')).toBeVisible();
       await expect(page.locator('video, audio, iframe, object, embed, img[alt="Shared image"]')).toHaveCount(0);
       expect(await metaContent(page, 'property', 'og:title')).toBe(other.title);
@@ -232,6 +334,64 @@ test.describe('a private file', () => {
 
     await expect(galleryPage.getByText('PRIVATE LINK', { exact: true })).toBeVisible();
     await expect.poll(() => galleryPage.locator('audio').evaluate((element: HTMLAudioElement) => element.duration)).toBeCloseTo(3, 0);
+  });
+
+  test('a private 3D model loads for its owner', async ({ galleryPage, gallery, db }) => {
+    const cube = await servedFile(gallery, db, 'cube.glb', { private: true });
+    await galleryPage.goto(`/view/${cube.id}`);
+
+    await expect(galleryPage.getByText('PRIVATE LINK', { exact: true })).toBeVisible();
+    await expectModelLoaded(galleryPage);
+  });
+});
+
+test.describe('the link preview of a 3D model', () => {
+  test('shows its Thumbnail, and nothing of it once the 3D model is private', async ({ workerPage, page, db }) => {
+    test.setTimeout(THUMBNAILS_TIMEOUT_MS * 2);
+    const prefix = uniquePrefix('link-preview');
+    const title = `${prefix} cube.glb`;
+    await uploadThroughSheet(workerPage, [glbPart(title)]);
+    await expectCardPicture(workerPage, title);
+    const [row] = await db.select().from(file).where(eq(file.title, title));
+
+    await page.goto(`/view/${row!.id}`);
+    const ogImage = (await metaContent(page, 'property', 'og:image'))!;
+    expect(ogImage.endsWith(`/${row!.thumbnailKey}`)).toBe(true);
+    expect(await metaContent(page, 'property', 'og:image:type')).toBe('image/webp');
+    expect(await metaContent(page, 'name', 'twitter:card')).toBe('summary_large_image');
+    expect(await metaContent(page, 'name', 'twitter:image')).toBe(ogImage);
+    const served = await fetchPublicObject(page, ogImage);
+    expect(served.status).toBe(200);
+    expect(served.contentType).toBe('image/webp');
+    expect(served.body.toString('latin1', 8, 12)).toBe('WEBP');
+
+    const viewUrl = new URL(`/view/${row!.id}`, page.url()).toString();
+    const oembed = () => page.request.get('/api/oembed', { params: { url: viewUrl } });
+    expect((await oembed()).status()).toBe(200);
+
+    await openOwnFiles(workerPage, prefix, 1);
+    await openCardMenu(workerPage, title);
+    await workerPage.getByRole('menuitem', { name: 'Make private' }).click();
+    await expect(workerPage.getByText('Made private')).toBeVisible();
+
+    for (const viewer of [page, workerPage]) {
+      const response = await viewer.goto(`/view/${row!.id}`);
+      // Neither the object's address nor the app's address for it, also not in the data sent for hydration.
+      const html = await response!.text();
+      expect(html).not.toContain(row!.thumbnailKey!);
+      expect(html).not.toContain(`${row!.id}?thumbnail`);
+      await expect(viewer.locator('meta[property^="og:"], meta[name^="twitter:"]')).toHaveCount(0);
+    }
+    expect((await fetchPublicObject(page, ogImage)).status).not.toBe(200);
+    expect((await oembed()).status()).toBe(404);
+  });
+
+  test('has no picture while the 3D model has no Thumbnail', async ({ workerRequest, page, corpus }) => {
+    const [cube] = await uploadOwnFiles(workerRequest, uniquePrefix('link-preview'), [corpus.file('cube.glb')]);
+    await page.goto(`/view/${cube!.id}`);
+
+    expect(await metaContent(page, 'property', 'og:title')).toBe(cube!.title);
+    await expect(page.locator('meta[property^="og:image"], meta[name="twitter:image"], meta[name="twitter:card"]')).toHaveCount(0);
   });
 });
 

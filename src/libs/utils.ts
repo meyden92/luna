@@ -1,6 +1,7 @@
 import type { ClassValue } from 'clsx';
 import { clsx } from 'clsx';
-import { File, FileText, FolderArchive, Music, Video } from 'lucide-react';
+import { Box, File, FileText, FolderArchive, Music, Video } from 'lucide-react';
+import { isModel3d } from '@/libs/model-3d';
 import { getCdnUrl } from '@/libs/runtime-config';
 
 export function cn(...inputs: ClassValue[]) {
@@ -73,6 +74,7 @@ export function getAvatarUrl(image: string | null | undefined): string | null {
 export function getFileIcon(contentType: string) {
   if (contentType.startsWith('audio/')) return Music;
   if (contentType.startsWith('video/')) return Video;
+  if (isModel3d(contentType)) return Box;
   if (contentType.includes('pdf')) return FileText;
   if (contentType.includes('zip') || contentType.includes('archive')) return FolderArchive;
   return File;

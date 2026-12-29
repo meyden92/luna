@@ -1,5 +1,6 @@
 import type { SQL } from 'drizzle-orm';
 import { and, asc, avg, count, desc, eq, gt, gte, ilike, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
+import { GLB_CONTENT_TYPE } from '@/libs/model-3d';
 import { templateReferenceKeys } from '@/libs/studio/template-config';
 import { type AuditHandle, updatedPairs, writeAuditLog, writeAuditLogs } from '../audit';
 import { db } from '../client';
@@ -489,6 +490,33 @@ export function listImagesWithoutThumbnail() {
     .from(file)
     .where(and(ilike(file.contentType, 'image/%'), eq(file.isDeleted, false), isNull(file.thumbnailKey)))
     .orderBy(desc(file.createdAt));
+}
+
+/** Live files stored without a type whose title or stored name ends in `.glb`, newest first. An empty one has nothing to read. */
+export function listUntypedGlbFiles() {
+  return db
+    .select({ id: file.id, url: file.url, ownerId: file.ownerId, inPrivateBucket: file.inPrivateBucket })
+    .from(file)
+    .where(
+      and(
+        eq(file.contentType, 'application/octet-stream'),
+        eq(file.isDeleted, false),
+        gt(file.size, 0),
+        or(ilike(file.title, '%.glb'), ilike(file.url, '%.glb')),
+      ),
+    )
+    .orderBy(desc(file.createdAt));
+}
+
+/** False when the file was deleted or given a type in the meantime, which is then left as it is. */
+export async function markFileAsModel3d(id: string, handle: AuditHandle = db): Promise<boolean> {
+  const unchanged = and(eq(file.id, id), eq(file.contentType, 'application/octet-stream'), eq(file.isDeleted, false));
+  const [before] = await handle.select().from(file).where(unchanged);
+  if (!before) return false;
+  const [after] = await handle.update(file).set({ contentType: GLB_CONTENT_TYPE, updatedAt: new Date() }).where(unchanged).returning();
+  if (!after) return false;
+  await writeAuditLog(handle, { model: 'File', action: 'update', before, after });
+  return true;
 }
 
 /** Private and deleted files whose objects are still in the public bucket. */

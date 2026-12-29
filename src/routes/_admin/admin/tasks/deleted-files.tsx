@@ -1,6 +1,6 @@
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
-import { Database, Eye, FileIcon, InfoIcon, RefreshCw, RotateCcw, TrashIcon, User } from 'lucide-react';
+import { Database, Eye, InfoIcon, RefreshCw, RotateCcw, TrashIcon, User } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -21,7 +21,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { useAppMutation } from '@/hooks/use-app-mutation';
 import { ownFileUrl } from '@/libs/file-urls';
 import { queryKeys } from '@/libs/query-keys';
-import { cn, formatSize } from '@/libs/utils';
+import { cn, formatSize, getFileIcon } from '@/libs/utils';
 import { listDeletedFiles, permanentlyDeleteFiles, restoreDeletedFiles } from '@/server/fns/admin/deleted-files';
 import styles from './deleted-files.module.css';
 
@@ -73,6 +73,11 @@ function TextFileContent({ fileUrl }: { fileUrl: string }) {
   }, [fileUrl]);
 
   return <>{content}</>;
+}
+
+function TypeIcon({ contentType }: { contentType: string }) {
+  const Icon = getFileIcon(contentType);
+  return <Icon className={styles.fileIcon} />;
 }
 
 function FilePreviewContent({ file }: { file: DeletedFile }) {
@@ -453,7 +458,7 @@ function DeletedFilesPage() {
                                   />
                                   <div className={styles.fileMain}>
                                     <div className="cluster space-2 margin-bottom-1">
-                                      <FileIcon className={styles.fileIcon} />
+                                      <TypeIcon contentType={file.contentType} />
                                       <span className="weight-medium type-sm type-truncate">{file.title}</span>
                                       <Badge
                                         variant="outline"

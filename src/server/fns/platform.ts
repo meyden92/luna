@@ -7,6 +7,7 @@ import {
   getViewableFile as getViewableFileRow,
 } from '@/db/queries/features';
 import { RATE_LIMITS } from '@/libs/api/rate-limit';
+import { linkThumbnailUrl } from '@/libs/file-urls';
 import { getCDNImage } from '@/libs/utils';
 import { buildViewUrl } from '@/libs/view-link';
 import { appMiddleware } from '@/server/server-fn';
@@ -23,6 +24,7 @@ export type ViewableFile = {
   ownerId: string;
   owner: { id: string; name: string | null; image: string | null };
   cdnUrl: string;
+  thumbnailUrl: string | null;
   shareUrl: string;
   metadata: {
     artist: string | null;
@@ -95,6 +97,7 @@ export const getViewableFile = createServerFn({ method: 'GET' })
         ownerId: info.ownerId,
         owner: { id: info.owner.id, name: info.owner.name, image: info.owner.image },
         cdnUrl,
+        thumbnailUrl: linkThumbnailUrl(info),
         shareUrl: buildViewUrl(getPublicOrigin(), info),
         metadata: info.metadata
           ? {

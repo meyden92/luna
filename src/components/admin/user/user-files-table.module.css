@@ -104,6 +104,10 @@
     --tone: var(--primary-strong);
   }
 
+  .chip[data-kind="model3d"] {
+    --tone: var(--folder-pink);
+  }
+
   .chip[data-kind="pdf"],
   .chip[data-kind="private"] {
     --tone: var(--destructive);

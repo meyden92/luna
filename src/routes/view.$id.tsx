@@ -6,9 +6,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import AudioContainer from '@/components/file-viewer/AudioContainer';
 import ImageContainer from '@/components/file-viewer/ImageView';
+import ModelContainer from '@/components/file-viewer/ModelContainer';
 import VideoContainer from '@/components/file-viewer/VideoContainer';
 import { Brandmark } from '@/components/landing/Brandmark';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { isModel3d } from '@/libs/model-3d';
 import { buildOEmbedDiscoveryUrl, buildPublicFileMeta } from '@/libs/oembed';
 import { queryKeys } from '@/libs/query-keys';
 import { formatSize } from '@/libs/utils';
@@ -72,6 +74,7 @@ export const Route = createFileRoute('/view/$id')({
             title: loaderData.result.file.title,
             contentType: loaderData.result.file.contentType,
             cdnUrl: loaderData.result.file.cdnUrl,
+            thumbnailUrl: loaderData.result.file.thumbnailUrl,
             viewUrl: loaderData.result.file.shareUrl,
           })
         : []),
@@ -316,6 +319,8 @@ function ViewStatePage({ title, description, children }: { title: string; descri
 // A proper component (not a render closure) so React can diff the preview
 // subtree — re-creating it on every parent render reset video/audio playback.
 function FilePreview({ info, cdnUrl, onPrivateUrlExpired }: { info: ViewableFile; cdnUrl: string; onPrivateUrlExpired: () => void }) {
+  const noPreview = <div className={styles.noPreview}>This file has no in-browser preview. Use the download button to open it.</div>;
+
   if (info.contentType.startsWith('image/'))
     return (
       <ImageContainer
@@ -340,14 +345,27 @@ function FilePreview({ info, cdnUrl, onPrivateUrlExpired }: { info: ViewableFile
         onError={onPrivateUrlExpired}
       />
     );
-  return <div className={styles.noPreview}>This file has no in-browser preview. Use the download button to open it.</div>;
+  if (isModel3d(info.contentType))
+    return (
+      <div className={styles.model}>
+        <ModelContainer
+          key={info.id}
+          src={cdnUrl}
+          label={info.title || 'Untitled 3D model'}
+          fallback={noPreview}
+          onError={onPrivateUrlExpired}
+        />
+      </div>
+    );
+  return noPreview;
 }
 
 function buildKind(contentType: string): string {
   if (contentType.startsWith('image/')) return '01 · PHOTO';
   if (contentType.startsWith('video/')) return '02 · VIDEO';
   if (contentType.startsWith('audio/')) return '03 · AUDIO';
-  return '04 · FILE';
+  if (isModel3d(contentType)) return '04 · 3D MODEL';
+  return '05 · FILE';
 }
 
 function FileMetaSection({

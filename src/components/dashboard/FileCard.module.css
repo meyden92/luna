@@ -100,7 +100,7 @@
     scale: 1.035;
   }
 
-  /* Anything that is not an image: a hatch, the type, the name, the extension. */
+  /* Anything without a picture: a hatch, the type, the name, the extension. */
   .placeholder {
     display: flex;
     flex-direction: column;

@@ -19,7 +19,7 @@ const SOURCES: SegmentedItem<Source>[] = [
   { value: 'studio', label: 'Studio history' },
 ];
 
-/** The Files filter for each media kind Files can hold; Files has no 3D kind. */
+/** The Files filter for each media kind offered from Files; 3D models are offered from the Studio history only. */
 const FILE_TYPES = { image: 'image', video: 'video', audio: 'audio' } as const;
 const FILES_LIMIT = 60;
 

@@ -1,26 +1,25 @@
 import { useQuery } from '@tanstack/react-query';
+import { STORAGE_KINDS, type StorageKind } from '@/libs/file-kinds';
 import { formatSize } from '@/libs/utils';
 import { getStorageUsage } from '@/server/fns/storage';
 import { SettingsPanel } from './settings-panel';
 import styles from './storage-usage-panel.module.css';
 
-type Category = 'image' | 'video' | 'audio' | 'other';
-
-const CATEGORY_LABEL: Record<Category, string> = {
+const CATEGORY_LABEL: Record<StorageKind, string> = {
   image: 'Images',
   video: 'Video',
   audio: 'Audio',
+  model3d: '3D models',
   other: 'Other',
 };
 
-const CATEGORY_COLOR: Record<Category, string> = {
+const CATEGORY_COLOR: Record<StorageKind, string> = {
   image: 'var(--primary)',
   video: 'var(--folder-blue)',
   audio: 'var(--folder-violet)',
+  model3d: 'var(--folder-pink)',
   other: 'var(--folder-orange)',
 };
-
-const CATEGORIES: Category[] = ['image', 'video', 'audio', 'other'];
 
 /** The big number, the stacked bar and its legend — one grouped-aggregate query, exact. */
 export function StorageUsagePanel() {
@@ -45,7 +44,7 @@ export function StorageUsagePanel() {
           <span className={styles.bigLabel}>of {formatSize(quotaBytes, { trim: true })} used</span>
         </div>
         <div className={styles.stack}>
-          {CATEGORIES.map((category) => (
+          {STORAGE_KINDS.map((category) => (
             <span
               key={category}
               className={styles.segment}
@@ -57,7 +56,7 @@ export function StorageUsagePanel() {
           ))}
         </div>
         <div className={styles.legend}>
-          {CATEGORIES.map((category) => (
+          {STORAGE_KINDS.map((category) => (
             <span
               key={category}
               className={styles.legendItem}

@@ -1,5 +1,6 @@
 import type { SQL } from 'drizzle-orm';
 import { and, asc, count, desc, eq, exists, gte, ilike, inArray, isNull, lte, not, notExists, or, sql, sum } from 'drizzle-orm';
+import { type FileKind, isMediaKind, type StorageKind } from '@/libs/file-kinds';
 import { mergeTags } from '@/libs/file-tags';
 import { type AuditHandle, updatedPairs, writeAuditLog, writeAuditLogs } from '../audit';
 import { db, type Tx } from '../client';
@@ -54,7 +55,7 @@ export type GalleryFilters = {
   search?: string;
   startDate?: string;
   endDate?: string;
-  fileType?: 'image' | 'video' | 'audio' | 'file';
+  fileType?: FileKind;
   fileTypeOperator?: 'is' | 'is not';
   folderId?: string | null;
   privacy?: 'public' | 'private';
@@ -113,10 +114,11 @@ function galleryConditions(ownerId: string, filters: GalleryFilters): (SQL | und
       image: ilike(file.contentType, 'image/%'),
       video: ilike(file.contentType, 'video/%'),
       audio: ilike(file.contentType, 'audio/%'),
+      model3d: ilike(file.contentType, 'model/gltf%'),
     };
     // 'file' is the toolbar's "Documents": none of the recognised media kinds,
     // so it matches the same expression with its polarity inverted.
-    const matcher = fileType === 'file' ? or(byKind.image, byKind.video, byKind.audio) : byKind[fileType];
+    const matcher = fileType === 'file' ? or(...Object.values(byKind)) : byKind[fileType];
     const wantsMatch = fileType === 'file' ? negated : !negated;
     conditions.push(wantsMatch ? matcher : not(matcher as SQL));
   }
@@ -240,24 +242,27 @@ export async function setFileInPrivateBucket(id: string, inPrivateBucket: boolea
   await handle.update(file).set({ inPrivateBucket }).where(eq(file.id, id));
 }
 
+type ThumbnailTarget = { id: string; private: boolean; inPrivateBucket: boolean };
+
+/** The file, as long as it is neither deleted nor changed in privacy or bucket. */
+const unchangedFile = ({ id, private: isPrivate, inPrivateBucket }: ThumbnailTarget) =>
+  and(eq(file.id, id), eq(file.isDeleted, false), eq(file.private, isPrivate), eq(file.inPrivateBucket, inPrivateBucket));
+
+/** Whether a Thumbnail made for the file as given still belongs to it. */
+export async function acceptsThumbnail(target: ThumbnailTarget): Promise<boolean> {
+  const rows = await db.select({ id: file.id }).from(file).where(unchangedFile(target));
+  return rows.length > 0;
+}
+
 /**
- * Records a file's Thumbnail, or that it has none. False when the file was deleted, or its privacy
+ * Records a file's Thumbnail. False when the file was deleted, or its privacy
  * or bucket changed, while the Thumbnail was made. Unaudited, a derived artifact.
  */
 export async function setThumbnailKey(
-  {
-    id,
-    private: isPrivate,
-    inPrivateBucket,
-    thumbnailKey,
-  }: { id: string; private: boolean; inPrivateBucket: boolean; thumbnailKey: string | null },
+  { thumbnailKey, ...target }: ThumbnailTarget & { thumbnailKey: string },
   handle: AuditHandle = db,
 ): Promise<boolean> {
-  const updated = await handle
-    .update(file)
-    .set({ thumbnailKey })
-    .where(and(eq(file.id, id), eq(file.isDeleted, false), eq(file.private, isPrivate), eq(file.inPrivateBucket, inPrivateBucket)))
-    .returning({ id: file.id });
+  const updated = await handle.update(file).set({ thumbnailKey }).where(unchangedFile(target)).returning({ id: file.id });
   return updated.length > 0;
 }
 
@@ -297,18 +302,17 @@ export function findBySha256(sha256: string, handle: AuditHandle = db) {
  * summing the rows the gallery happens to have loaded — which could only ever
  * report a floor.
  */
-export async function storageByKind(ownerId: string, handle: AuditHandle = db) {
-  const kind = sql<string>`split_part(${file.contentType}, '/', 1)`;
+export async function storageByKind(ownerId: string, handle: AuditHandle = db): Promise<Record<StorageKind, number>> {
+  const kind = sql<string>`case when ${file.contentType} ilike 'model/gltf%' then 'model3d' else split_part(${file.contentType}, '/', 1) end`;
   const rows = await handle
     .select({ kind, bytes: sum(file.size) })
     .from(file)
     .where(and(eq(file.ownerId, ownerId), eq(file.isDeleted, false)))
     .groupBy(kind);
 
-  const totals = { image: 0, video: 0, audio: 0, other: 0 };
+  const totals: Record<StorageKind, number> = { image: 0, video: 0, audio: 0, model3d: 0, other: 0 };
   for (const row of rows) {
-    const bucket = row.kind === 'image' || row.kind === 'video' || row.kind === 'audio' ? row.kind : 'other';
-    totals[bucket] += Number(row.bytes ?? 0);
+    totals[isMediaKind(row.kind) ? row.kind : 'other'] += Number(row.bytes ?? 0);
   }
   return totals;
 }

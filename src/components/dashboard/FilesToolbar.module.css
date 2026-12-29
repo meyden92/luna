@@ -36,9 +36,9 @@
   }
 
   /*
-   * Five type options do not always fit beside the search field, so the group
+   * The type options do not always fit beside the search field, so the group
    * scrolls rather than wrapping the toolbar onto a second line. No visible
-   * scrollbar: it is a five-item row, and the overflow is the rare case.
+   * scrollbar: it is a short row, and the overflow is the rare case.
    */
   .types {
     flex: 0 1 auto;

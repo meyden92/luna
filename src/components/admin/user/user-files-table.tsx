@@ -10,6 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import type { file } from '@/db/schema/files';
 import { useAppMutation } from '@/hooks/use-app-mutation';
 import { useConfirmation } from '@/hooks/use-confirmation';
+import { isModel3d } from '@/libs/model-3d';
 import { queryKeys } from '@/libs/query-keys';
 import { formatSize } from '@/libs/utils';
 import { deleteAdminUserFile } from '@/server/fns/admin/users';
@@ -35,11 +36,24 @@ interface UserFilesTableProps {
 
 const ADMIN_FILE_SIZE_OPTIONS = { byteUnit: 'Bytes', trim: true } as const;
 
+// A content type prefix each; Base UI's SelectValue shows the raw value unless the Select is handed the labels.
+const TYPE_ITEMS = [
+  { value: 'all', label: 'All Types' },
+  { value: 'image', label: 'Images' },
+  { value: 'video', label: 'Videos' },
+  { value: 'audio', label: 'Audio' },
+  { value: 'model/', label: '3D models' },
+  { value: 'application/pdf', label: 'PDFs' },
+  { value: 'text', label: 'Text Files' },
+  { value: 'application', label: 'Applications' },
+] as const;
+
 // Broad family of a content type; the module tints the chip from it.
 function getTypeKind(contentType: string): string {
   if (contentType.startsWith('image/')) return 'image';
   if (contentType.startsWith('video/')) return 'video';
   if (contentType.startsWith('audio/')) return 'audio';
+  if (isModel3d(contentType)) return 'model3d';
   if (contentType.includes('pdf')) return 'pdf';
   if (contentType.includes('text') || contentType.includes('json') || contentType.includes('xml')) return 'text';
   if (contentType.includes('zip') || contentType.includes('archive') || contentType.includes('tar')) return 'archive';
@@ -119,20 +133,25 @@ export default function UserFilesTable({
 
           {/* Type Filter */}
           <Select
+            items={TYPE_ITEMS}
             value={currentType || 'all'}
             onValueChange={(value) => value && updateSearchParams({ type: value === 'all' ? undefined : value })}
           >
-            <SelectTrigger className={styles.filterControl}>
+            <SelectTrigger
+              className={styles.filterControl}
+              aria-label="File type"
+            >
               <SelectValue placeholder="File Type" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All Types</SelectItem>
-              <SelectItem value="image">Images</SelectItem>
-              <SelectItem value="video">Videos</SelectItem>
-              <SelectItem value="audio">Audio</SelectItem>
-              <SelectItem value="application/pdf">PDFs</SelectItem>
-              <SelectItem value="text">Text Files</SelectItem>
-              <SelectItem value="application">Applications</SelectItem>
+              {TYPE_ITEMS.map((item) => (
+                <SelectItem
+                  key={item.value}
+                  value={item.value}
+                >
+                  {item.label}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
 

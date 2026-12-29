@@ -1,9 +1,9 @@
-import { Download, ExternalLink, FileIcon } from 'lucide-react';
+import { Download, ExternalLink } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import type { file } from '@/db/schema/files';
 import { fileUrl as urlOfFile } from '@/libs/file-urls';
-import { formatSize } from '@/libs/utils';
+import { formatSize, getFileIcon } from '@/libs/utils';
 import styles from './file-preview.module.css';
 
 type File = typeof file.$inferSelect;
@@ -20,6 +20,7 @@ export default function FilePreview({ file }: FilePreviewProps) {
   const isImage = file.contentType.startsWith('image/');
   const isVideo = file.contentType.startsWith('video/');
   const isAudio = file.contentType.startsWith('audio/');
+  const TypeIcon = getFileIcon(file.contentType);
   const isPdf = file.contentType === 'application/pdf';
 
   return (
@@ -86,7 +87,7 @@ export default function FilePreview({ file }: FilePreviewProps) {
           />
         ) : (
           <div className={styles.unsupported}>
-            <FileIcon className={styles.unsupportedIcon} />
+            <TypeIcon className={styles.unsupportedIcon} />
             <p>Preview not available for this file type</p>
             <p className={styles.unsupportedType}>{file.contentType}</p>
           </div>

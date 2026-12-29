@@ -98,6 +98,15 @@
     box-shadow: 0 30px 80px -20px var(--scrim-strong);
   }
 
+  .model {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    /* The loading spinner's colour. */
+    color: color-mix(in oklab, var(--on-scrim) 40%, transparent);
+  }
+
   /* A file with no picture: the icon and its extension on a raised slab, plus a player for audio. */
   .placeholder {
     display: flex;

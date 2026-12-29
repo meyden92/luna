@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm';
 import { file } from '../../../src/db/schema/files';
 import { test } from '../fixtures/test';
 import type { StackEnv } from '../stack-env';
+import { expectCardPicture, glbPart, THUMBNAILS_TIMEOUT_MS, uploadThroughSheet } from '../utils/model-thumbnails';
 import { cardOf, openCardMenu, openOwnFiles, uniquePrefix, uploadOwnFiles } from '../utils/own-files';
 
 // Who can read a file's objects: at their raw storage address, and through `/api/file/<id>`, which redirects its
@@ -14,7 +15,7 @@ type Buckets = { name: string; privateName: string };
 /** The raw addresses of the file's original and Thumbnail in both buckets, reachable from the test process. */
 async function rawUrls(db: import('../fixtures/db').TestDb, stack: StackEnv, bucket: Buckets, id: string): Promise<string[]> {
   const [row] = await db.select().from(file).where(eq(file.id, id));
-  expect(row?.thumbnailKey, 'the image has a Thumbnail').toBeTruthy();
+  expect(row?.thumbnailKey, 'the file has a Thumbnail').toBeTruthy();
   return [bucket.name, bucket.privateName].flatMap((name) =>
     [`${row!.ownerId}/${row!.url}`, row!.thumbnailKey].map((key) => `${stack.E2E_S3_ENDPOINT}/${name}/${key}`),
   );
@@ -70,6 +71,35 @@ test('the raw storage links follow the visibility of a file, and die when it is 
   await workerPage.getByRole('menuitem', { name: 'Delete' }).click();
   await workerPage.getByRole('alertdialog', { name: 'Delete this file?' }).getByRole('button', { name: 'Delete' }).click();
   await expect(workerPage.getByText('File deleted')).toBeVisible();
+  expect(await statuses(request, urls)).toEqual(OFFLINE);
+});
+
+test('the Thumbnail of a private 3D model is in the private bucket, and moves with its visibility', async ({
+  workerPage,
+  request,
+  db,
+  stack,
+  bucket,
+}) => {
+  test.setTimeout(THUMBNAILS_TIMEOUT_MS * 2);
+  const prefix = uniquePrefix('raw-model');
+  const title = `${prefix} cube.glb`;
+  await uploadThroughSheet(workerPage, [glbPart(title)], { private: true });
+  await workerPage.getByLabel('Search files').fill(prefix);
+  await expectCardPicture(workerPage, title);
+  const [model] = await db.select({ id: file.id }).from(file).where(eq(file.title, title));
+  const urls = await rawUrls(db, stack, bucket, model!.id);
+  expect(await statuses(request, urls)).toEqual(OFFLINE);
+
+  await openCardMenu(workerPage, title);
+  await workerPage.getByRole('menuitem', { name: 'Make public' }).click();
+  await expect(workerPage.getByText('Made public')).toBeVisible();
+  expect(await statuses(request, urls)).toEqual(PUBLIC);
+  await expectCardPicture(workerPage, title);
+
+  await openCardMenu(workerPage, title);
+  await workerPage.getByRole('menuitem', { name: 'Make private' }).click();
+  await expect(workerPage.getByText('Made private')).toBeVisible();
   expect(await statuses(request, urls)).toEqual(OFFLINE);
 });
 

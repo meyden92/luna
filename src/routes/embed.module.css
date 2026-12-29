@@ -25,7 +25,8 @@
     color: var(--muted-foreground);
   }
 
-  .image {
+  .image,
+  .model {
     position: relative;
     display: flex;
     align-items: center;

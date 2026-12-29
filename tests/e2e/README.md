@@ -102,7 +102,7 @@ Import `test` from `fixtures/test.ts`, not from `@playwright/test`. It provides:
 | Fixture | What it is |
 | --- | --- |
 | `adminPage`, `adminRequest` | Page / API context signed in as the bootstrap admin |
-| `galleryPage`, `galleryRequest` | The gallery user |
+| `galleryPage`, `galleryRequest` | The gallery user. The page's Thumbnails of 3D models are not sent, because opening one in the Preview would store it |
 | `workerPage`, `workerRequest` | This worker's own user (`testInfo.parallelIndex`) |
 | `quotaPage`, `quotaRequest` | The quota user |
 | `emptyPage`, `emptyRequest` | The empty user |
@@ -110,7 +110,7 @@ Import `test` from `fixtures/test.ts`, not from `@playwright/test`. It provides:
 | `gallery` | The seeded dataset (`GalleryDataset`) |
 | `corpus` | The fixture files: `files`, and the lookups `file`, `byKind`, `edgeCase`, `uploadable` |
 | `bucket` | `{ client, name, privateName }`: an S3 client on the stack's RustFS, the main bucket and the one for private and deleted files |
-| `db` | Drizzle on the stack's Postgres. Reads, backdating `file.created_at`, where a file's objects are and its moderation state (`serving/private-storage.spec.ts`, `admin/storage-tasks.spec.ts`), seeding/backdating form shares (`utils/form-shares.ts`), seeding Generations (`admin/studio/templates.spec.ts`), seeding Studio Categories and Models (`utils/studio.ts`), and Templates (`admin/studio/schema-drift.spec.ts`) |
+| `db` | Drizzle on the stack's Postgres. Reads, backdating `file.created_at`, where a file's objects are and its moderation state (`serving/private-storage.spec.ts`, `admin/storage-tasks.spec.ts`), a file's content type and deletion to make it look stored before a task existed (`admin/storage-tasks.spec.ts`), a 3D model's moderation, deletion and privacy while its Thumbnail is sent (`uploads/model-thumbnail.spec.ts`), seeding/backdating form shares (`utils/form-shares.ts`), seeding Generations (`admin/studio/templates.spec.ts`), seeding Studio Categories and Models (`utils/studio.ts`), and Templates (`admin/studio/schema-drift.spec.ts`) |
 | `stack` | The `E2E_*` values (base URL, CDN URL, admin credentials, …) |
 
 - A spec that changes a setting every other spec runs under (the Studio's default Budget, Settings → Storage, Limits, Vault or Assistant) goes into the `instance-wide`
@@ -142,6 +142,11 @@ Import `test` from `fixtures/test.ts`, not from `@playwright/test`. It provides:
   the Model's newest history entry.
 - `utils/preview.ts` helps with the Preview overlay: `previewOf(page, title)` (its dialog is named by the file), `previewCounter` ("N / total") and `galleryFileIds(db)` (title -> id of the gallery user's files, to open `/dashboard?file=<id>`).
 - `utils/media.ts` checks media as a user's player would: `decodeMedia(page, bytes, mimeType)` plays bytes in the page and returns `{ duration, width, height }` (rejects if undecodable), and `recordClipWithSound(page, seconds)` records an MP4 with a video and an audio track in Chromium (`clip.mp4` has no audio).
+- `utils/model-viewer.ts` checks 3D models: `expectModelLoaded(page)` waits until the viewer reports the 3D model loaded, the spinner is gone and a missing Thumbnail has been taken, `expectModelTurns(page)` drags across it, `expectTurnedBy(page, act)` checks that any other action turns it, and `MODEL_FAILURES` lists the ways one cannot be shown (corrupt, refused cross-origin, no WebGL), each with an `apply(page)` to call before opening the file. `trackWebGl(page)` before opening and `loseWebGl(page, { restore })` after act out a GPU reset.
+- `utils/model-thumbnails.ts` helps with the Thumbnails of 3D models, which only a browser can take: `uploadThroughSheet(page, parts, { private })`
+  uploads through the Upload sheet (`glbPart(name, bytes?)` makes a part, `cubeVariant(node, endAt?)` other cubes), `expectCardPicture(page, title)`
+  waits for the picture on a card, and `sendThumbnail(request, url, fileId, picture)` calls the server function at `thumbnailFnUrl(page, title)` directly.
+  `dropThumbnailCalls(page)` keeps the page from sending any until the function it returns is called, and `storedPicture(request, stack, img)` reads the bytes behind a picture on the page.
 - `utils/served-files.ts` gives the serving specs (`serving/`) a seeded gallery file to read: `servedFile(gallery, db, corpusName, { private })` returns its `id`, `title`, corpus `entry` and the expected `bytes` (the first copy with that visibility; e.g. the public `tone.mp3` is `tone (2).mp3`). Read only, so those specs upload nothing.
 - `utils/form-shares.ts` seeds a form share for a fixture user: `seedFormShare(db, stack, owner, { title, fields, expiresAt?, maxViews? })`
   returns the share id for `/form/<id>`. It skips the builder dialog and writes the rows `createFormShare` would, encrypting sensitive values with `E2E_FORM_FIELD_ENCRYPTION_KEY` (the
@@ -235,7 +240,7 @@ for results generously (and raise the test timeout) instead of assuming a reques
   the private one, which holds private and deleted files, refuses anonymous reads. `serving/private-storage.spec.ts`
   covers which file is where; other specs assert privacy at the app's surfaces (`/view`, `/cdn`, `/api/d`, `/api/download`).
 - Both buckets allow cross-origin GETs (`createBuckets` in `scripts/e2e/run.ts`), as production's CDN does: the beautifier draws
-  bucket images on a canvas ("source image could not be loaded" without it) and the player's `<audio>` is a CORS request.
+  bucket images on a canvas ("source image could not be loaded" without it), the player's `<audio>` is a CORS request, and the 3D viewer fetches the 3D model.
 - The stack sets the S3 connection, `CDN_URL`, the fal and Anthropic keys, the signing secrets and `TRUSTED_PROXY_HOPS` in the app's
   environment, which wins over the Vault, so Settings → Vault shows them as "From environment". `PROXY_ALLOWED_DOMAINS`
   is the one Vault entry the stack leaves unset.
@@ -263,5 +268,6 @@ user for the `/view`, `/embed`, `/bin/<id>` and `/form/<id>` pages.
 describes each one (type, Files-screen kind, size, dimensions, metadata, edge case, whether
 `/api/upload/web` accepts it) and throws on import if the folder and the table disagree.
 Look files up with `corpusFile`, `corpusByKind`, `corpusEdgeCase`, `corpusUploadable`.
+The 3D model, `cube.glb`, has a colour per face; its `kind` is `model3d`. `cube-draco.glb` is the same cube, Draco-compressed.
 `generate-corpus.ts` reproduces every non-image file; the images and `clip.mp4` are
 committed outputs of `prep-images.ts` and `make-video.swift`.

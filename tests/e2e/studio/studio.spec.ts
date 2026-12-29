@@ -1,14 +1,20 @@
 import { GetObjectCommand, HeadObjectCommand } from '@aws-sdk/client-s3';
-import { expect, type Page } from '@playwright/test';
+import { type APIRequestContext, expect, type Page } from '@playwright/test';
 import { and, eq, inArray } from 'drizzle-orm';
 import { generation, generationOutput } from '../../../src/db/schema/studio';
 import { ACTIVE_GENERATION_STATUSES } from '../../../src/libs/studio/types';
+import { corpusFile } from '../fixtures/corpus';
 import type { TestDb } from '../fixtures/db';
 import { test } from '../fixtures/test';
 import { fixtureUserId, workerRole } from '../fixtures/users';
 import { MEDIA } from '../stack/fal-fake/catalog';
+import type { StackEnv } from '../stack-env';
 import { falRequestContaining, falRequests, falUploads, releaseFalRequest } from '../utils/fal-fake';
-import { openOwnFiles, uniquePrefix, uploadOwnFiles } from '../utils/own-files';
+import { clickUntil } from '../utils/hydration';
+import { expectCardPicture } from '../utils/model-thumbnails';
+import { expectModelLoaded } from '../utils/model-viewer';
+import { cardOf, openOwnFiles, uniquePrefix, uploadOwnFiles } from '../utils/own-files';
+import { previewOf } from '../utils/preview';
 import { historyEntry, openStudio, type SeededModel, seedStudioModel } from '../utils/studio';
 
 // The Studio screen as a User sees it, against the fake fal service. Each test
@@ -228,10 +234,11 @@ test('audio plays inline', async ({ workerPage, db, stack }) => {
   await expect(historyEntry(workerPage, audio).locator('audio')).toHaveAttribute('src', /.+/);
 });
 
-test('a 3D model made from a picked file renders inline', async ({ workerPage, workerRequest, db, stack, corpus }) => {
+/** Generates a 3D model from a file picked from the User's Files. */
+async function generateMesh(workerPage: Page, workerRequest: APIRequestContext, db: TestDb, stack: StackEnv): Promise<SeededModel> {
   const mesh = await seedStudioModel(db, stack, { label: 'Meshes', endpointId: 'fake/3d', icon: 'Box' });
   const prefix = uniquePrefix('studio-input');
-  const [picked] = await uploadOwnFiles(workerRequest, prefix, [corpus.file('icon-small.png')]);
+  const [picked] = await uploadOwnFiles(workerRequest, prefix, [corpusFile('icon-small.png')]);
 
   await openStudio(workerPage, mesh);
   await workerPage.getByRole('button', { name: 'Choose…' }).click();
@@ -241,8 +248,28 @@ test('a 3D model made from a picked file renders inline', async ({ workerPage, w
   await expect(workerPage.getByText('From your Files', { exact: true })).toBeVisible();
   await workerPage.getByRole('button', { name: 'Generate' }).click();
   await expectDone(workerPage, mesh);
+  return mesh;
+}
+
+test('a 3D model made from a picked file renders inline, and in the Preview once saved to Files, which gives it its Thumbnail', async ({
+  workerPage,
+  workerRequest,
+  db,
+  stack,
+}) => {
+  const mesh = await generateMesh(workerPage, workerRequest, db, stack);
   // The viewer follows "Done": its script (three.js, 1 MB) loads on demand, then WebGL starts up without a GPU.
-  await expect(historyEntry(workerPage, mesh).locator('model-viewer')).toBeVisible({ timeout: FINISH_TIMEOUT_MS });
+  const entry = historyEntry(workerPage, mesh);
+  await expect(entry.locator('model-viewer')).toBeVisible({ timeout: FINISH_TIMEOUT_MS });
+
+  await entry.getByRole('button', { name: 'Save to Files' }).click();
+  await expect(entry.getByRole('link', { name: 'Saved to Files' })).toBeVisible();
+  await openOwnFiles(workerPage, mesh.name, 1);
+  const title = `${mesh.name} 1.glb`;
+  await clickUntil(cardOf(workerPage, title), previewOf(workerPage, title));
+  await expectModelLoaded(workerPage);
+  await workerPage.keyboard.press('Escape');
+  await expectCardPicture(workerPage, title);
 });
 
 test('a [slow] Generation is cancelled, and the active limit is refused inline', async ({ workerPage, db, stack }, testInfo) => {
@@ -322,6 +349,48 @@ async function onlyOutput(db: TestDb, model: SeededModel) {
     .where(eq(generation.modelId, model.id));
   return row!;
 }
+
+test('a 3D model stays as it is when its Output gets a new address, and one that failed is loaded from there', async ({
+  workerPage,
+  workerRequest,
+  db,
+  stack,
+}) => {
+  test.slow();
+  // The history also shows the 3D models of other tests, so requests are told apart by the object's key.
+  const requested: string[] = [];
+  workerPage.on('request', (request) => requested.push(decodeURIComponent(new URL(request.url()).pathname)));
+  const requestsFor = (key: string) => requested.filter((path) => path.endsWith(`/${key}`)).length;
+  // Moving the Output into Files gives it a new address.
+  const saveToFiles = async (mesh: SeededModel) => {
+    const { s3Key } = await onlyOutput(db, mesh);
+    const entry = historyEntry(workerPage, mesh);
+    await entry.getByRole('button', { name: 'Save to Files' }).click();
+    await expect(entry.getByRole('link', { name: 'Saved to Files' })).toBeVisible();
+    await expect.poll(async () => (await onlyOutput(db, mesh)).s3Key).not.toBe(s3Key);
+    return { before: s3Key, after: (await onlyOutput(db, mesh)).s3Key };
+  };
+
+  const shown = await generateMesh(workerPage, workerRequest, db, stack);
+  const viewer = historyEntry(workerPage, shown).locator('model-viewer');
+  await expect(viewer).toHaveJSProperty('loaded', true, { timeout: FINISH_TIMEOUT_MS });
+  const element = await viewer.elementHandle();
+  const keys = await saveToFiles(shown);
+  // Longer than a second viewer would take to ask for the 3D model.
+  await workerPage.waitForTimeout(2_000);
+  expect(await element!.evaluate((node) => node.isConnected)).toBe(true);
+  expect(requestsFor(keys.before)).toBe(1);
+  expect(requestsFor(keys.after)).toBe(0);
+
+  await workerPage.route(/\.glb/, (route) => route.abort());
+  const failed = await generateMesh(workerPage, workerRequest, db, stack);
+  const entry = historyEntry(workerPage, failed);
+  await expect(entry.getByText('This 3D model can’t be shown')).toBeVisible({ timeout: FINISH_TIMEOUT_MS });
+  await workerPage.unroute(/\.glb/);
+  await saveToFiles(failed);
+  await expect(entry.locator('model-viewer')).toHaveJSProperty('loaded', true, { timeout: FINISH_TIMEOUT_MS });
+  await expect(entry.getByText('This 3D model can’t be shown')).toHaveCount(0);
+});
 
 test('Save to Files moves the Output into Files', async ({ workerPage, db, stack, bucket }) => {
   const model = await seedStudioModel(db, stack, { label: 'Keeper', endpointId: 'fake/image' });

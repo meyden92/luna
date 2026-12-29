@@ -4,10 +4,11 @@ import { buildViewUrl } from '@/libs/view-link';
 // Server-only: reaches the database and egress. Never import this
 // from a client route directly — go through getPublicEmbedFile (server fn).
 export async function findPublicEmbedFile(id: string): Promise<PublicEmbedFile | null> {
-  const [{ getEmbeddableFile }, { getCDNImage }, { getPublicOrigin }] = await Promise.all([
+  const [{ getEmbeddableFile }, { getCDNImage }, { getPublicOrigin }, { linkThumbnailUrl }] = await Promise.all([
     import('@/db/queries/delivery'),
     import('@/libs/utils'),
     import('@/libs/request-origin'),
+    import('@/libs/file-urls'),
   ]);
 
   const file = await getEmbeddableFile(id);
@@ -22,6 +23,7 @@ export async function findPublicEmbedFile(id: string): Promise<PublicEmbedFile |
     contentType: file.contentType,
     size: file.size ?? null,
     cdnUrl: getCDNImage(`/${file.ownerId}/${file.url}`),
+    thumbnailUrl: linkThumbnailUrl(file),
     viewUrl: buildViewUrl(origin, file),
     embedUrl: `${origin}/embed/${file.id}`,
     ownerName: file.ownerName,

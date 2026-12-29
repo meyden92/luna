@@ -2,7 +2,9 @@ import { useSuspenseQuery } from '@tanstack/react-query';
 import { createFileRoute, notFound } from '@tanstack/react-router';
 import AudioContainer from '@/components/file-viewer/AudioContainer';
 import ImageContainer from '@/components/file-viewer/ImageView';
+import ModelContainer from '@/components/file-viewer/ModelContainer';
 import VideoContainer from '@/components/file-viewer/VideoContainer';
+import { isModel3d } from '@/libs/model-3d';
 import type { PublicEmbedFile } from '@/libs/oembed';
 import { queryKeys } from '@/libs/query-keys';
 import { getPublicEmbedFile } from '@/server/fns/oembed';
@@ -42,6 +44,8 @@ function EmbedPage() {
 }
 
 function EmbedPreview({ file }: { file: PublicEmbedFile }) {
+  const noPreview = <p className={`${styles.fallback} type-sm`}>This file has no in-browser preview.</p>;
+
   if (file.contentType.startsWith('image/')) {
     return (
       <div className={styles.image}>
@@ -85,5 +89,18 @@ function EmbedPreview({ file }: { file: PublicEmbedFile }) {
     );
   }
 
-  return <p className={`${styles.fallback} type-sm`}>This file has no in-browser preview.</p>;
+  if (isModel3d(file.contentType)) {
+    return (
+      <div className={styles.model}>
+        <ModelContainer
+          key={file.id}
+          src={file.cdnUrl}
+          label={file.title || 'Untitled 3D model'}
+          fallback={noPreview}
+        />
+      </div>
+    );
+  }
+
+  return noPreview;
 }

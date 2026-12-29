@@ -1,6 +1,6 @@
 import type { DetailedHTMLProps, HTMLAttributes } from 'react';
 
-/** The `<model-viewer>` attributes the Studio's 3D viewer sets. */
+/** The `<model-viewer>` attributes `ModelViewer` sets. React attaches the lowercase event props as listeners of the custom element's own events. */
 declare module 'react' {
   namespace JSX {
     interface IntrinsicElements {
@@ -10,6 +10,8 @@ declare module 'react' {
         alt?: string;
         'camera-controls'?: string;
         'auto-rotate'?: string;
+        onload?: (event: Event) => void;
+        onerror?: (event: Event) => void;
       };
     }
   }

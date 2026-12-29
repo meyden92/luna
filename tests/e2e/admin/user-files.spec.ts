@@ -21,6 +21,36 @@ test("the gallery user's files are listed 50 to a page with the expected total",
   await expect(adminPage.getByText(`Showing 51-100 of ${gallery.files.length} files`)).toBeVisible();
 });
 
+test("the type filter narrows a user's files to 3D models", async ({ adminPage, db, gallery }) => {
+  const id = await userIdOf(db, fixtureUser('gallery').email);
+  const expected = gallery.files.filter((file) => file.source.kind === 'model3d').map((file) => file.title);
+  await adminPage.goto(`/admin/users/${id}/files`);
+
+  const filter = adminPage.getByRole('combobox', { name: 'File type' });
+  const option = adminPage.getByRole('option', { name: '3D models' });
+  await clickUntil(filter, option);
+  await option.click();
+
+  await expect(adminPage.getByText(`(${expected.length} total files)`)).toBeVisible();
+  await expect(filter).toContainText('3D models');
+  const titles = await adminPage.getByRole('row').locator('td:nth-child(2)').allTextContents();
+  expect(titles.sort()).toEqual(expected.sort());
+  await expect(adminPage.locator('td', { hasText: /^model\/gltf-binary$/ })).toHaveCount(expected.length);
+});
+
+test("a 3D model among a user's files is shown with its own icon", async ({ adminPage, db }) => {
+  const id = await userIdOf(db, fixtureUser('gallery').email);
+  await adminPage.goto(`/admin/users/${id}/files?type=model`);
+
+  const row = adminPage
+    .getByRole('row')
+    .filter({ hasText: /cube.*\.glb/ })
+    .first();
+  const dialog = adminPage.getByRole('dialog', { name: /cube.*\.glb/ });
+  await clickUntil(row.getByRole('button', { name: 'Preview file' }), dialog);
+  await expect(dialog.locator('svg.lucide-box')).toBeVisible();
+});
+
 test("an admin deletes one file of a user; it leaves that user's Files and the bucket", async ({
   adminPage,
   browser,

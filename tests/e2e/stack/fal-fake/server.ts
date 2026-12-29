@@ -10,6 +10,7 @@
  */
 import { join } from 'node:path';
 import { FAKE_BALANCE_USD, FAKE_MODELS, fakeModel, type Json, type JsonObject, MEDIA, type MediaUrls, openapiDocument } from './catalog';
+import { packGlb } from './glb';
 
 const PORT = Number(process.env.PORT ?? 8080);
 const PUBLIC_URL = (process.env.PUBLIC_URL ?? `http://localhost:${PORT}`).replace(/\/+$/, '');
@@ -315,25 +316,7 @@ function triangleGlb(): Uint8Array<ArrayBuffer> {
     bufferViews: [{ buffer: 0, byteLength: positions.byteLength }],
     buffers: [{ byteLength: positions.byteLength }],
   };
-  // Chunks are 4-byte aligned: JSON padded with spaces, binary with zeros.
-  const text = new TextEncoder().encode(JSON.stringify(gltf));
-  const jsonChunk = new Uint8Array(Math.ceil(text.length / 4) * 4).fill(0x20);
-  jsonChunk.set(text);
-  const binChunk = new Uint8Array(positions.buffer);
-  const total = 12 + 8 + jsonChunk.length + 8 + binChunk.length;
-  const out = new Uint8Array(total);
-  const view = new DataView(out.buffer);
-  view.setUint32(0, 0x46546c67, true); // "glTF"
-  view.setUint32(4, 2, true);
-  view.setUint32(8, total, true);
-  view.setUint32(12, jsonChunk.length, true);
-  view.setUint32(16, 0x4e4f534a, true); // "JSON"
-  out.set(jsonChunk, 20);
-  const binStart = 20 + jsonChunk.length;
-  view.setUint32(binStart, binChunk.length, true);
-  view.setUint32(binStart + 4, 0x004e4942, true); // "BIN"
-  out.set(binChunk, binStart + 8);
-  return out;
+  return packGlb(gltf, new Uint8Array(positions.buffer));
 }
 
 // ---------------------------------------------------------------------------

@@ -1,4 +1,3 @@
-import { DeleteObjectCommand, DeleteObjectsCommand } from '@aws-sdk/client-s3';
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import {
@@ -10,7 +9,7 @@ import {
   listAdminUserFiles,
   listAdminUsersPage,
   listGroupsByKeys,
-  listUserFileKeys,
+  listStoredFilesOfUser,
   listUserGroupIds,
   reactivateUserAccount,
   replaceUserGroupAssignments,
@@ -19,9 +18,9 @@ import {
   updateUserStorageQuota,
 } from '@/db/queries/admin';
 import { storageUsage } from '@/db/queries/files';
+import { deleteFileObjects } from '@/libs/file-storage';
 import { ensureBaseGroups, ensureUserHasDefaultGroup, includeDefaultGroup } from '@/libs/rbac/default-group';
 import { ADMIN_GROUP_KEY, invalidateAuthorizationContext, USER_GROUP_KEY } from '@/libs/rbac/service';
-import { fileS3Key, getS3 } from '@/libs/S3Helper';
 import { MAX_STORAGE_QUOTA_MIB } from '@/libs/storage-quota';
 import { UserFacingError } from '@/libs/user-facing-error';
 import { createUserSchema, resetUserPasswordSchema } from '@/schemas/credentials-schema';
@@ -132,33 +131,16 @@ export const deleteAdminUser = createServerFn({ method: 'POST' })
     // Refuses the last active admin before any file is gone, and keeps the user from uploading meanwhile.
     await suspendUserAccount({ id: data.id, banReason: DELETED_BAN_REASON }, adminId);
 
-    const files = await listUserFileKeys(data.id);
+    const files = await listStoredFilesOfUser(data.id);
 
     if (files.length > 0) {
-      // DeleteObjects accepts max 1000 keys per request and reports per-key
-      // failures in Errors instead of throwing — only drop DB records whose
-      // S3 object is actually gone, so failures stay visible for retry.
-      const { client, bucket } = getS3();
-      const failedKeys = new Set<string>();
-      const batchSize = 1000;
-      for (let i = 0; i < files.length; i += batchSize) {
-        const batch = files.slice(i, i + batchSize);
-        const result = await client.send(
-          new DeleteObjectsCommand({
-            Bucket: bucket,
-            Delete: { Objects: batch.map((f) => ({ Key: fileS3Key(data.id, f.url) })), Quiet: false },
-          }),
-        );
-        for (const err of result.Errors || []) {
-          if (err.Key) failedKeys.add(err.Key);
-        }
-      }
-
-      const deletableIds = files.filter((f) => !failedKeys.has(fileS3Key(data.id, f.url))).map((f) => f.id);
-      await hardDeleteFiles(deletableIds, adminId);
-
-      if (failedKeys.size > 0) {
-        throw new Error(`Failed to delete ${failedKeys.size} file(s) from storage; their records were kept. Retry the deletion.`);
+      const kept = await deleteFileObjects(files);
+      await hardDeleteFiles(
+        files.filter((file) => !kept.has(file.id)).map((file) => file.id),
+        adminId,
+      );
+      if (kept.size > 0) {
+        throw new Error(`Failed to delete ${kept.size} file(s) from storage; their records were kept. Retry the deletion.`);
       }
     }
 
@@ -194,8 +176,8 @@ export const deleteAdminUserFile = createServerFn({ method: 'POST' })
     if (!file) throw new Error('File not found');
     if (file.ownerId !== data.userId) throw new Error('File does not belong to the specified user');
 
-    const { client, bucket } = getS3();
-    await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: fileS3Key(file.ownerId, file.url) }));
+    const [reason] = (await deleteFileObjects([file])).values();
+    if (reason) throw new Error(`Failed to delete the file from storage: ${reason}`);
     await hardDeleteFiles([data.fileId], adminIdFromCtx(context));
     return { success: true };
   });

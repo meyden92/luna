@@ -27,11 +27,11 @@ import { sizeMetrics, useGalleryView } from '@/hooks/stores/use-gallery-view';
 import { useAnalyseFiles } from '@/hooks/use-analyse-files';
 import { galleryQueryOptions, useGallery } from '@/hooks/use-gallery';
 import { useMoveFiles } from '@/hooks/use-move-files';
+import { fileUrl } from '@/libs/file-urls';
 import { deleteGalleryFiles, patchGalleryFiles, refreshGalleryTotals, snapshotGalleryCaches } from '@/libs/gallery-cache';
 import { copyImageToClipboard } from '@/libs/image-clipboard';
 import { morphIntoPreview, morphOutOfPreview } from '@/libs/preview-morph';
 import { queryKeys } from '@/libs/query-keys';
-import { getCDNImage } from '@/libs/utils';
 import { buildViewUrl } from '@/libs/view-link';
 import { startViewTransition } from '@/libs/view-transition';
 import { deleteFiles, getGalleryCount, restoreOriginalName, setFilePrivacy, updateFile } from '@/server/fns/files';
@@ -104,11 +104,9 @@ function FilesPage() {
   const queryClient = useQueryClient();
   const upload = useUploadSheet();
   const { moveFilesTo } = useMoveFiles();
-  const { session } = Route.useRouteContext();
   const navigate = useNavigate({ from: Route.fullPath });
   const { file: linkedFileId } = Route.useSearch();
   const { folders } = useFolders();
-  const ownerId = session?.user?.id ?? '';
 
   const { scope, query, type, analysis, sort, setQuery, setType, setAnalysis, setSort, clear } = useGalleryFilters();
   const { data: assistant } = useQuery(assistantStatusQueryOptions);
@@ -242,8 +240,6 @@ function FilesPage() {
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.gallery.all }),
   });
 
-  const directUrlFor = React.useCallback((file: GalleryFile) => getCDNImage(`/${ownerId}/${file.url}`), [ownerId]);
-
   // Stable, like every handler FileCard gets, so its memo holds.
   const openPreview = React.useCallback((fileId: string) => morphIntoPreview(fileId, () => setPreviewId(fileId)), []);
   const closePreview = () => {
@@ -259,7 +255,7 @@ function FilesPage() {
   const renderMenu = React.useCallback(
     (file: GalleryFile) => (
       <>
-        <DropdownMenuItem onClick={() => window.open(directUrlFor(file), '_blank', 'noopener')}>
+        <DropdownMenuItem onClick={() => window.open(fileUrl(file), '_blank', 'noopener')}>
           <ExternalLink size={14} />
           Open direct link
         </DropdownMenuItem>
@@ -298,7 +294,7 @@ function FilesPage() {
         </DropdownMenuItem>
       </>
     ),
-    [directUrlFor, setVisibility, openPreview],
+    [setVisibility, openPreview],
   );
 
   /* Filters and sorts glide rather than cut, so cards keep their identity. */
@@ -329,6 +325,7 @@ function FilesPage() {
         tags: file.tags ? file.tags.split(',').filter(Boolean) : [],
         url: file.url,
         ownerId: file.ownerId,
+        thumbnailKey: file.thumbnailKey,
         originalName: file.originalName,
         analysis: file.analysis,
       })),

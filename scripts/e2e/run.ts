@@ -25,6 +25,7 @@ const ROOT = resolve(import.meta.dirname, '../..');
 const COMPOSE_FILE = resolve(ROOT, 'docker-compose.e2e.yml');
 const PROJECT_PREFIX = 'lunashare-e2e-';
 const BUCKET = 'lunashare-e2e';
+const PRIVATE_BUCKET = 'lunashare-e2e-private';
 const ADMIN = { email: 'admin@lunashare.test', username: 'e2eadmin', name: 'E2E Admin' };
 const HEALTH_TIMEOUT_MS = 120_000;
 /** One run per checkout: runs share tests/e2e/.auth and test-results/, so a second one would clobber the first. */
@@ -194,6 +195,7 @@ const composeEnv: Record<string, string> = {
   E2E_ANTHROPIC_PORT: String(anthropicPort),
   E2E_ANTHROPIC_API_KEY: `e2e-fake-${secret(16)}`,
   E2E_S3_BUCKET: BUCKET,
+  E2E_S3_PRIVATE_BUCKET: PRIVATE_BUCKET,
   E2E_S3_ACCESS_KEY_ID: s3Credentials.accessKeyId,
   E2E_S3_SECRET_ACCESS_KEY: s3Credentials.secretAccessKey,
   E2E_BETTER_AUTH_SECRET: secret(32),
@@ -212,6 +214,7 @@ const playwrightEnv: StackEnv = {
   E2E_S3_ACCESS_KEY_ID: s3Credentials.accessKeyId,
   E2E_S3_SECRET_ACCESS_KEY: s3Credentials.secretAccessKey,
   E2E_S3_BUCKET: BUCKET,
+  E2E_S3_PRIVATE_BUCKET: PRIVATE_BUCKET,
   E2E_CDN_URL: `http://rustfs:${s3Port}/${BUCKET}`,
   E2E_ADMIN_EMAIL: ADMIN.email,
   E2E_ADMIN_USERNAME: ADMIN.username,
@@ -225,25 +228,27 @@ const playwrightEnv: StackEnv = {
 const compose = (...args: string[]) => ['docker', 'compose', '--env-file', '/dev/null', '-f', COMPOSE_FILE, '-p', project, ...args];
 
 /**
- * Creates the bucket with an anonymous-read policy (public files are served straight from CDN_URL) and a CORS
- * rule, as production's CDN has: the beautifier draws bucket images on a canvas, which needs `crossOrigin` loads.
+ * Creates both buckets with a CORS rule, as production has: the beautifier draws bucket images on a canvas, which
+ * needs `crossOrigin` loads. Only the main one, whose public files are served straight from CDN_URL, allows
+ * anonymous reads.
  */
-async function createBucket(): Promise<void> {
+async function createBuckets(): Promise<void> {
   const s3 = new S3Client({ endpoint: s3Endpoint, region: S3_REGION, forcePathStyle: true, credentials: s3Credentials });
   await s3.send(new CreateBucketCommand({ Bucket: BUCKET }));
-  // RustFS ignores per-object public-read, so this also exposes private objects
-  // at their raw bucket URL. Specs assert privacy at the app's surfaces only.
   const policy = {
     Version: '2012-10-17',
     Statement: [{ Effect: 'Allow', Principal: { AWS: ['*'] }, Action: ['s3:GetObject'], Resource: [`arn:aws:s3:::${BUCKET}/*`] }],
   };
   await s3.send(new PutBucketPolicyCommand({ Bucket: BUCKET, Policy: JSON.stringify(policy) }));
-  await s3.send(
-    new PutBucketCorsCommand({
-      Bucket: BUCKET,
-      CORSConfiguration: { CORSRules: [{ AllowedOrigins: ['*'], AllowedMethods: ['GET', 'HEAD'], AllowedHeaders: ['*'] }] },
-    }),
-  );
+  await s3.send(new CreateBucketCommand({ Bucket: PRIVATE_BUCKET }));
+  for (const Bucket of [BUCKET, PRIVATE_BUCKET]) {
+    await s3.send(
+      new PutBucketCorsCommand({
+        Bucket,
+        CORSConfiguration: { CORSRules: [{ AllowedOrigins: ['*'], AllowedMethods: ['GET', 'HEAD'], AllowedHeaders: ['*'] }] },
+      }),
+    );
+  }
   s3.destroy();
 }
 
@@ -323,7 +328,7 @@ try {
 
   log('start: postgres, rustfs, fal-fake and anthropic-fake');
   await runOrThrow(compose('up', '-d', '--wait', 'postgres', 'rustfs', 'fal-fake', 'anthropic-fake'), { env: composeEnv });
-  await createBucket();
+  await createBuckets();
 
   log('migrate: starting the app, whose entrypoint applies the migrations');
   await runOrThrow(compose('up', '-d', '--no-build', 'app'), { env: composeEnv });
@@ -334,7 +339,7 @@ try {
   await seedPlatformSettings();
 
   log(
-    `stack up\n  app       ${baseUrl}\n  postgres  ${databaseUrl}\n  rustfs    ${s3Endpoint} (bucket ${BUCKET})\n  fal-fake  http://127.0.0.1:${falPort}\n  anthropic-fake  http://127.0.0.1:${anthropicPort}`,
+    `stack up\n  app       ${baseUrl}\n  postgres  ${databaseUrl}\n  rustfs    ${s3Endpoint} (buckets ${BUCKET} and ${PRIVATE_BUCKET})\n  fal-fake  http://127.0.0.1:${falPort}\n  anthropic-fake  http://127.0.0.1:${anthropicPort}`,
   );
   log(`test: playwright test ${process.argv.slice(2).join(' ')}`);
   exitCode = await run(['bunx', 'playwright', 'test', ...process.argv.slice(2)], { env: playwrightEnv });

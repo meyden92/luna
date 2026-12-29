@@ -11,7 +11,7 @@ import {
   softDeleteFilesAnyOwner,
 } from '@/db/queries/tasks';
 import { withdrawObjects } from '@/libs/deleted-file-access';
-import { fileS3Key, getS3 } from '@/libs/S3Helper';
+import { bucketName, fileS3Key, getS3 } from '@/libs/S3Helper';
 import { syncExcludeMatcher } from '@/libs/sync-exclude';
 import { UserFacingError } from '@/libs/user-facing-error';
 import { addSyncExcludedPathSchema, removeSyncExcludedPathSchema } from '@/schemas/sync-schema';
@@ -19,10 +19,22 @@ import { userIdFromCtx as adminIdFromCtx } from '@/server/middleware/context-hel
 import { appMiddleware } from '@/server/server-fn';
 
 type S3Object = { Key: string; LastModified: Date; ETag: string; Size: number; StorageClass: string };
-type S3Entry = { key: string; fileName: string; size: number; lastModified: Date; storageClass: string; etag: string };
+type S3Entry = {
+  /** Unique across both buckets, which `key` is not. */
+  id: string;
+  key: string;
+  inPrivateBucket: boolean;
+  fileName: string;
+  size: number;
+  lastModified: Date;
+  storageClass: string;
+  etag: string;
+};
 type DbSyncFile = { id: string; url: string; title: string; size: number; contentType: string; createdAt: Date; ownerId: string };
 
 const DB_COMPARE_PAGE_SIZE = 1000;
+
+const entryId = (inPrivateBucket: boolean, key: string) => `${inPrivateBucket ? 'private' : 'main'}:${key}`;
 
 export const compareAdminSync = createServerFn({ method: 'GET' })
   .middleware(appMiddleware({ auth: 'admin' }))
@@ -31,34 +43,39 @@ export const compareAdminSync = createServerFn({ method: 'GET' })
     const isExcluded = syncExcludeMatcher(excludedPaths.map((row) => row.pattern));
     const s3FileMap = new Map<string, S3Entry>();
     let totalS3Size = 0;
-    let token: string | undefined;
-    let calls = 0;
-    const { client, bucket } = getS3();
-    do {
-      calls++;
-      const resp = await client.send(
-        new ListObjectsV2Command({
-          Bucket: bucket,
-          ContinuationToken: token,
-          MaxKeys: 1000,
-        }),
-      );
-      for (const f of (resp.Contents || []) as S3Object[]) {
-        const fileName = f.Key.split('/').slice(1).join('/');
-        if (!fileName || isExcluded(f.Key) || systemKeys.has(f.Key)) continue;
-        s3FileMap.set(f.Key, {
-          key: f.Key,
-          fileName,
-          size: f.Size,
-          lastModified: f.LastModified,
-          storageClass: f.StorageClass,
-          etag: f.ETag,
-        });
-        totalS3Size += f.Size;
-      }
-      token = resp.NextContinuationToken;
-      if (calls > 200) break;
-    } while (token);
+    const { client, privateBucket } = getS3();
+    for (const inPrivateBucket of privateBucket ? [false, true] : [false]) {
+      let token: string | undefined;
+      let calls = 0;
+      do {
+        calls++;
+        const resp = await client.send(
+          new ListObjectsV2Command({
+            Bucket: bucketName(inPrivateBucket),
+            ContinuationToken: token,
+            MaxKeys: 1000,
+          }),
+        );
+        for (const f of (resp.Contents || []) as S3Object[]) {
+          const fileName = f.Key.split('/').slice(1).join('/');
+          if (!fileName || isExcluded(f.Key) || systemKeys.has(f.Key)) continue;
+          const id = entryId(inPrivateBucket, f.Key);
+          s3FileMap.set(id, {
+            id,
+            key: f.Key,
+            inPrivateBucket,
+            fileName,
+            size: f.Size,
+            lastModified: f.LastModified,
+            storageClass: f.StorageClass,
+            etag: f.ETag,
+          });
+          totalS3Size += f.Size;
+        }
+        token = resp.NextContinuationToken;
+        if (calls > 200) break;
+      } while (token);
+    }
 
     const totalS3Files = s3FileMap.size;
     const dbOnlyFiles: Array<DbSyncFile & { fullS3Key: string }> = [];
@@ -66,7 +83,7 @@ export const compareAdminSync = createServerFn({ method: 'GET' })
     let totalDbFiles = 0;
     let totalDbSize = 0;
     let dbOnlySize = 0;
-    const syncedS3Keys = new Set<string>();
+    const syncedIds = new Set<string>();
     let dbCursor: string | undefined;
     do {
       const dbFiles = await listFilesForSync({ afterId: dbCursor, limit: DB_COMPARE_PAGE_SIZE });
@@ -75,9 +92,10 @@ export const compareAdminSync = createServerFn({ method: 'GET' })
         const key = fileS3Key(f.ownerId, f.url);
         totalDbFiles++;
         totalDbSize += f.size;
-        if (s3FileMap.has(key)) {
+        const id = entryId(f.inPrivateBucket, key);
+        if (s3FileMap.has(id)) {
           syncedCount++;
-          syncedS3Keys.add(key);
+          syncedIds.add(id);
         } else {
           dbOnlyFiles.push({ ...f, fullS3Key: key });
           dbOnlySize += f.size;
@@ -90,8 +108,8 @@ export const compareAdminSync = createServerFn({ method: 'GET' })
 
     const s3OnlyFiles: S3Entry[] = [];
     let s3OnlySize = 0;
-    for (const [key, data] of s3FileMap) {
-      if (syncedS3Keys.has(key)) continue;
+    for (const [id, data] of s3FileMap) {
+      if (syncedIds.has(id)) continue;
       s3OnlyFiles.push(data);
       s3OnlySize += data.size;
     }

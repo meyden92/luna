@@ -8,9 +8,6 @@ import { submitLoginForm } from '../utils/sign-in';
 
 // The public file page, `/view/<id>`, as a visitor and as signed-in users. The data is the gallery user's seeded
 // files (read only, so nothing here uploads or changes anything).
-//
-// Known gap, not asserted: RustFS ignores per-object ACLs, so the raw bucket URL of a private object is readable.
-// Privacy is asserted at the app's surfaces (/view, /embed, /cdn, /api/d, /api/download, /api/oembed), never there.
 
 const metaContent = (page: Page, attribute: 'property' | 'name', key: string) =>
   page.locator(`meta[${attribute}="${key}"]`).getAttribute('content');

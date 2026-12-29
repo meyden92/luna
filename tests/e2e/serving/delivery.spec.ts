@@ -7,9 +7,6 @@ import { servedFile } from '../utils/served-files';
 
 // Streaming (`/api/d/<id>`), downloads (`/api/download?id=`) and zip downloads (`/api/download-zip`).
 // The data is the gallery user's seeded files, read only; a test that needs others uploads them as the worker user.
-//
-// Known gap, not asserted: RustFS ignores per-object ACLs, so the raw bucket URL of a private object is readable.
-// Privacy is asserted at the app's routes, never at the bucket.
 
 test.describe('/api/d', () => {
   test('never runs an uploaded page: HTML and SVG are downloaded, plain text is shown as text', async ({ workerPage, workerRequest }) => {

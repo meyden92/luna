@@ -1,12 +1,13 @@
 import { type APIRequestContext, expect } from '@playwright/test';
 import sharp from 'sharp';
 import { test } from '../fixtures/test';
+import { clientIpHeader } from '../fixtures/users';
+import { uniquePrefix, uploadOwnFiles } from '../utils/own-files';
 import { servedFile } from '../utils/served-files';
 
 // `/cdn/<id>/<params>`: resized, rotated and re-encoded copies of an image, produced by sharp and cached.
 // Expected sizes follow from the corpus: landscape-photo.jpg is 2400x1600.
 //
-// Known gap, not asserted: RustFS ignores per-object ACLs, so a private object is readable at its raw bucket URL.
 // A private image's rendition needs a signed URL (`?exp&sig`). No screen of the app builds one (the signing helper
 // has no caller), so only the refusals are asserted; a valid signature cannot be read from a page.
 
@@ -106,6 +107,39 @@ test.describe('a public image', () => {
     ]);
 
     expect(second.body.equals(first.body)).toBe(true);
+  });
+});
+
+test.describe('caching and limits', () => {
+  test('a negotiated format varies by Accept, a named one does not', async ({ request, gallery, db }) => {
+    const image = await servedFile(gallery, db, 'icon-small.png', { private: false });
+
+    expect((await rendition(request, image.id, 'w=64')).response.headers().vary).toBe('Accept');
+    expect((await rendition(request, image.id, 'w=64,fmt=png')).response.headers().vary).toBeUndefined();
+  });
+
+  test('an address that makes too many new renditions is refused, but still gets cached ones', async ({
+    workerRequest,
+    corpus,
+    stack,
+    playwright,
+  }) => {
+    const [image] = await uploadOwnFiles(workerRequest, uniquePrefix('cdn-limit'), [corpus.file('icon-small.png')]);
+    const variants = ['png', 'jpeg', 'webp'].flatMap((fmt) =>
+      [64, 100, 200, 300, 400, 500, 600, 800, 1200, 1600, 2400].map((w) => `w=${w},fmt=${fmt}`),
+    );
+    const client = await playwright.request.newContext({ baseURL: stack.E2E_BASE_URL, extraHTTPHeaders: clientIpHeader() });
+    try {
+      const responses = await Promise.all(variants.map((params) => client.get(`/cdn/${image!.id}/${params}`)));
+      const refused = responses.filter((response) => response.status() === 429);
+      expect(refused).toHaveLength(variants.length - 30);
+      expect(Number(refused[0]!.headers()['retry-after'])).toBeGreaterThan(0);
+
+      const served = variants[responses.findIndex((response) => response.status() === 200)]!;
+      expect((await client.get(`/cdn/${image!.id}/${served}`)).status()).toBe(200);
+    } finally {
+      await client.dispose();
+    }
   });
 });
 

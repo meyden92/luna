@@ -3,7 +3,6 @@ import { test } from '../fixtures/test';
 import { servedFile } from '../utils/served-files';
 
 // `/api/oembed`: what other sites call to embed a shared file.
-// Known gap, not asserted: RustFS ignores per-object ACLs, so a private object is readable at its raw bucket URL.
 
 test('a public view URL gets a rich embed with its iframe and size', async ({ request, stack, gallery, db }) => {
   const image = await servedFile(gallery, db, 'forest-path.jpg', { private: false });

@@ -6,9 +6,9 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Segmented, type SegmentedItem } from '@/components/ui/segmented';
 import { Spinner } from '@/components/ui/spinner';
+import { fileUrl, thumbnailUrl } from '@/libs/file-urls';
 import { queryKeys } from '@/libs/query-keys';
 import { type FileRef, MEDIA_KINDS, type MediaKind } from '@/libs/studio/types';
-import { getCDNImage } from '@/libs/utils';
 import { getGallery } from '@/server/fns/files';
 import styles from './FilePickerDialog.module.css';
 
@@ -83,7 +83,7 @@ export function FilePickerDialog({
           ref: { source: 'file', fileId: file.id },
           title: file.title ?? 'Untitled',
           kind,
-          src: kind === 'audio' ? null : getCDNImage(`/${file.ownerId}/${file.url}`),
+          src: kind === 'audio' ? null : kind === 'image' ? thumbnailUrl(file) : fileUrl(file),
         }));
     }
     return (outputs.data?.pages ?? [])

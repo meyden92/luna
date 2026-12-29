@@ -100,7 +100,7 @@ origin than its auth API.
 
 Everything else is set in the admin area under **Settings → Vault**: the S3
 connection (`AWS_ENDPOINT`, `AWS_REGION`, `AWS_BUCKET_NAME`, `AWS_ACCESS_KEY_ID`,
-`AWS_SECRET_ACCESS_KEY`), `CDN_URL`, the fal keys, the signing secrets,
+`AWS_SECRET_ACCESS_KEY`, `AWS_PRIVATE_BUCKET_NAME`), `CDN_URL`, the fal keys, the signing secrets,
 `TRUSTED_PROXY_HOPS` and `PROXY_ALLOWED_DOMAINS`. On a fresh install the app
 starts without storage; sign in as an admin, fill the Storage entries, and
 uploads work at once. Every change applies immediately, without a restart.
@@ -121,6 +121,22 @@ instance out, and how the E2E stack configures itself. A value can be stored in
 the Vault while the environment still sets it, so a running instance moves over
 without losing storage: store each value, then remove the variable from the
 environment and restart.
+
+Private and deleted files belong in a bucket of their own:
+
+1. Create a second bucket with **no** public access and no CDN domain, readable
+   and writable with the same key pair, and allow cross-origin `GET` from the
+   app's origin (CORS), as on the main bucket.
+2. Set it as **Private bucket** (`AWS_PRIVATE_BUCKET_NAME`) in the Vault. From
+   then on new private files go there, and changing a file's visibility or
+   deleting it moves it.
+3. Run `move-files-to-private-bucket` under **Admin → Tasks** for the files
+   stored before. It also runs every night, and picks up where it was interrupted.
+
+Without a private bucket, private files stay in the main one, and only the
+storage provider's per-object permissions (ACLs) keep them private. Some
+providers ignore those, Cloudflare R2 among them. Emptying the entry again makes
+the files in the private bucket unreachable.
 
 `CDN_URL` is resolved on the server and handed to the browser as a snapshot
 injected into the document during SSR (see `src/libs/runtime-config.ts`).

@@ -117,6 +117,7 @@ function normalizeUploadedFile(payload: unknown): GalleryFile | undefined {
     tags: rawFile.tags ?? '',
     url: rawFile.url,
     private: rawFile.private ?? false,
+    thumbnailKey: rawFile.thumbnailKey ?? null,
     isDeleted: rawFile.isDeleted ?? false,
     size: rawFile.size ?? 0,
     contentType: rawFile.contentType,

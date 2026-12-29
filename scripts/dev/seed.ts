@@ -38,12 +38,11 @@ if (!LOCAL_HOSTS.has(new URL(databaseUrl).hostname)) fail(`Refusing to seed a no
 
 const { db } = await import('../../src/db/client');
 const { findUserIdByUsername } = await import('../../src/db/queries/auth');
-const { updateOwnedFile } = await import('../../src/db/queries/files');
 const { createFolder } = await import('../../src/db/queries/folders');
 const { user } = await import('../../src/db/schema/auth');
 const { file } = await import('../../src/db/schema/files');
 const { createUserWithCredentials } = await import('../../src/libs/auth/credentials');
-const { fileS3Key, setObjectPrivacy } = await import('../../src/libs/S3Helper');
+const { changeFilePrivacy } = await import('../../src/libs/file-privacy');
 const { storeSharexUpload } = await import('../../src/libs/sharex-upload');
 const { ensureVaultLoaded } = await import('../../src/libs/vault/vault');
 await ensureVaultLoaded();
@@ -73,12 +72,9 @@ async function seedGallery(ownerId: string): Promise<void> {
       .update(file)
       .set({ createdAt: seeded.createdAt })
       .where(and(eq(file.ownerId, ownerId), eq(file.title, seeded.title)))
-      .returning({ id: file.id, url: file.url });
+      .returning();
     if (!row) fail(`${seeded.title} was not stored.`);
-    if (seeded.private) {
-      await setObjectPrivacy(fileS3Key(ownerId, row.url), true);
-      await updateOwnedFile({ id: row.id, ownerId, values: { private: true } }, ownerId);
-    }
+    if (seeded.private) await changeFilePrivacy(row, true, ownerId);
   }
 }
 

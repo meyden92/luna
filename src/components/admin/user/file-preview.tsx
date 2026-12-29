@@ -2,7 +2,8 @@ import { Download, ExternalLink, FileIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import type { file } from '@/db/schema/files';
-import { formatSize, getCDNImage } from '@/libs/utils';
+import { fileUrl as urlOfFile } from '@/libs/file-urls';
+import { formatSize } from '@/libs/utils';
 import styles from './file-preview.module.css';
 
 type File = typeof file.$inferSelect;
@@ -15,7 +16,7 @@ const ADMIN_FILE_SIZE_OPTIONS = { byteUnit: 'Bytes', trim: true } as const;
 export default function FilePreview({ file }: FilePreviewProps) {
   const [imageError, setImageError] = useState(false);
 
-  const fileUrl = getCDNImage(`/${file.ownerId}/${file.url}`);
+  const fileUrl = urlOfFile(file);
   const isImage = file.contentType.startsWith('image/');
   const isVideo = file.contentType.startsWith('video/');
   const isAudio = file.contentType.startsWith('audio/');

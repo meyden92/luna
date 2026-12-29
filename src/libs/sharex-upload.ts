@@ -156,7 +156,7 @@ export async function storeSharexUpload(userId: string, settings: SharexUploadSe
     return json({ error: 'Upload rejected by moderation policy', code: 'MODERATION_REJECTED' }, 403);
   }
 
-  const thumbnailKey = await addThumbnail(dbResult, uploadBuffer);
+  await addThumbnail(dbResult, uploadBuffer);
 
   // ShareX has no way to ask for a private upload.
   const assistantAllowed = await uploadAssistantAllowed({ ownerId: userId, tokenAllows: settings.allowAssistant, privateAtUpload: false });
@@ -173,7 +173,7 @@ export async function storeSharexUpload(userId: string, settings: SharexUploadSe
     JSON.stringify({
       data: {
         link,
-        thumbnail: thumbnailKey ? `${getCdnUrl()}/${thumbnailKey}` : link,
+        thumbnail: link,
       },
     }),
     { status: 200, headers: { 'Content-Type': 'application/json' } },

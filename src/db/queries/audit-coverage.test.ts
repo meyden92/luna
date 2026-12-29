@@ -866,7 +866,7 @@ describe.skipIf(!hasDatabase)('audited writes inside a caller transaction', () =
     // INSERT genuinely fails inside the caller's transaction. Without the
     // SAVEPOINT in `writeAuditLog` the aborted statement would poison that
     // transaction: the first snippet would be lost AND the second write would
-    // fail with "current transaction is aborted". A `console.error` from the
+    // fail with "current transaction is aborted". An error log from the
     // audit layer is expected here — it is deliberate, not noise.
     const [failed, succeeded] = await db.transaction(async (tx) => {
       const first = await M.features.createSnippet(
@@ -896,7 +896,7 @@ describe.skipIf(!hasDatabase)('audited writes inside a caller transaction', () =
 // ---------------------------------------------------------------------------
 
 describe.skipIf(!hasDatabase)('field-level redaction', () => {
-  test('Token.key never reaches an audit row', async () => {
+  test('neither the key of a Token nor its hash reaches an audit row', async () => {
     // Asserted against a written row, not against REDACTED_FIELDS: the constant
     // being right is not the same as the row being clean, and the Prisma
     // implementation wrote these credentials in cleartext (issue #27).
@@ -907,12 +907,13 @@ describe.skipIf(!hasDatabase)('field-level redaction', () => {
     if (!row) throw new Error('token audit row missing');
 
     expect((row.after as Record<string, unknown>).id).toBe(created.id);
-    expect((row.after as Record<string, unknown>).key).toBeUndefined();
     expect(JSON.stringify(row)).not.toContain(key);
+    expect(JSON.stringify(row)).not.toContain(created.keyHash);
 
     await M.auth.deleteOwnedToken({ id: created.id, userId: ownerId }, ownerId);
     const rows = await db.select().from(auditLog).where(eq(auditLog.recordId, created.id));
     expect(JSON.stringify(rows)).not.toContain(key);
+    expect(JSON.stringify(rows)).not.toContain(created.keyHash);
   });
 });
 

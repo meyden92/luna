@@ -24,15 +24,12 @@ function SettingsUploadsPage() {
     staleTime: Number.POSITIVE_INFINITY,
   });
 
-  const enabledTokens = settings.tokens.filter((token) => token.enabled);
-  const primaryToken = enabledTokens[0] ?? null;
-
   return (
     <SettingsSection
       title="Uploads & ShareX"
       description="Connect ShareX or other apps, and choose what happens to new uploads."
     >
-      <SharexPanel primaryToken={primaryToken} />
+      <SharexPanel />
       <UploadTokensPanel tokens={settings.tokens} />
       <UploadDefaultsPanel
         tokens={settings.tokens}

@@ -148,7 +148,7 @@ Import `test` from `fixtures/test.ts`, not from `@playwright/test`. It provides:
   spec can exhaust it without affecting other tests.
 - `utils/uploads.ts` helps upload specs: `storedFile(db, bucket, title)` (the row plus the object's bytes; the bucket key is
   `<ownerId>/<decoded url>`), `bucketKeysContaining`, `createToken`/`revokeToken`/`withToken` (Settings -> Upload tokens;
-  the key is shown once), `sharexPost` (a ShareX POST with the Token in the header or the form), `setTokenOptions`
+  the key is shown once), `openNewToken` (stops at the dialog that shows the key and offers the ShareX config), `sharexPost` (a ShareX POST with the Token in the header or the form), `setTokenOptions`
   (compress, convert to JPEG and quality have no UI: it replays the `updateTokenSettings` call the page makes; options apply to
   all of the user's Tokens) and `declaredLengthPost` (declares a `Content-Length` without sending the body).
 

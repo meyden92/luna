@@ -1,4 +1,4 @@
-import { Copy, Plus } from 'lucide-react';
+import { Copy, Download, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -18,15 +18,32 @@ export interface UploadToken {
   createdAt: Date;
 }
 
+function sharexConfigFilename(tokenName: string): string {
+  const safeName = tokenName
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return `${safeName || 'sharex'}.sxcu`;
+}
+
+function downloadSharexConfig(config: RevealState['sharexConfig'], tokenName: string) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(config, null, 2)], { type: 'application/json' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = sharexConfigFilename(tokenName);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
 interface UploadTokensPanelProps {
   tokens: UploadToken[];
 }
 
-/** The "step 2" state: a token was just created and its raw key is shown once. */
-interface RevealState {
-  name: string;
-  key: string;
-}
+/** The "step 2" state: a token was just created; its raw key and ShareX config are shown once. */
+type RevealState = Awaited<ReturnType<typeof createUserToken>>;
 
 /**
  * Upload tokens: the table plus the two-step "+ New token" flow. The freshly
@@ -45,7 +62,7 @@ export function UploadTokensPanel({ tokens }: UploadTokensPanelProps) {
     onSuccess: (token) => {
       setIsCreateOpen(false);
       setName('');
-      setReveal({ name: token.name || 'Untitled token', key: token.key });
+      setReveal(token);
     },
   });
 
@@ -167,7 +184,9 @@ export function UploadTokensPanel({ tokens }: UploadTokensPanelProps) {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Copy your token now</DialogTitle>
-            <DialogDescription>You won’t be able to see it again after closing this.</DialogDescription>
+            <DialogDescription>
+              You won’t be able to see it again after closing this. For ShareX, download the config and double-click it.
+            </DialogDescription>
           </DialogHeader>
           {reveal && (
             <div className={styles.tokenBox}>
@@ -183,6 +202,18 @@ export function UploadTokensPanel({ tokens }: UploadTokensPanelProps) {
             </div>
           )}
           <DialogFooter>
+            {reveal && (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  downloadSharexConfig(reveal.sharexConfig, reveal.name);
+                  toast.success('ShareX config downloaded');
+                }}
+              >
+                <Download />
+                Download ShareX config
+              </Button>
+            )}
             <Button onClick={() => setReveal(null)}>Done</Button>
           </DialogFooter>
         </DialogContent>

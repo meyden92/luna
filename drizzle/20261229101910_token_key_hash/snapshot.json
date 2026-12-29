@@ -1,0 +1,39 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "2dc3d119-0eb6-46df-bf2e-b3e2e989ba9a",
+  "prevIds": [
+    "21d01aef-394d-48fd-9a71-847456cbd3e0"
+  ],
+  "footprints": [
+    {
+      "statementType": "rename_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "token",
+        "key"
+      ],
+      "writes": [
+        "s|col|public.token.key",
+        "n|col|public.token.key",
+        "s|col|public.token.key_hash",
+        "n|col|public.token.key_hash"
+      ],
+      "reads": [
+        "n|tbl|public.token",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "rename",
+      "key": "columns\u0000[\"public\",\"token\",\"key\"]",
+      "set": {
+        "name": "key_hash"
+      }
+    }
+  ]
+}

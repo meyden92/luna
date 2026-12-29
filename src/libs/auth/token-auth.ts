@@ -5,8 +5,7 @@ import { validateTokenKey as lookupTokenKey } from '@/db/queries/auth';
 // raw route handlers (e.g. the ShareX upload endpoint) that can't use
 // TanStack middleware.
 //
-// The lookup itself, and the case normalisation the Postgres migration needs,
-// live in the query module; this stays as the seam its call sites already
+// The lookup itself, and the hashing of the key, live in the query module; this stays as the seam its call sites already
 // import.
 export function validateTokenKey(key: string) {
   return lookupTokenKey(key);

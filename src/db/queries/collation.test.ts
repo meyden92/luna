@@ -154,15 +154,12 @@ describe.skipIf(!hasDatabase)('identity lookups', () => {
     expect(exact).toEqual([]);
   });
 
-  test('the migrated user and token rows are already normalised', async () => {
+  test('the migrated user rows and hashes are already normalised', async () => {
     // The other half of the write path. Normalising new writes leaves every
     // historical row broken unless the data migration normalised them too, and
     // this asserts against the real migrated dataset rather than a fixture.
     const [emails] = await db.select({ n: count() }).from(M.user).where(sql`${M.user.email} <> lower(${M.user.email})`);
     expect(emails?.n).toBe(0);
-
-    const [keys] = await db.select({ n: count() }).from(M.token).where(sql`${M.token.key} <> lower(${M.token.key})`);
-    expect(keys?.n).toBe(0);
 
     // The moderation gate's two sides, on real rows. `moderation.test.ts` proves
     // the comparison; this proves the history it compares against.
@@ -181,21 +178,24 @@ describe.skipIf(!hasDatabase)('identity lookups', () => {
     expect(denylist?.n).toBe(0);
   });
 
-  test('an API token key written in upper case is stored lower case and still validates', async () => {
+  test('an API token validates whatever case its key is presented in, and only its hash is stored', async () => {
     const key = `${runId}${runId}`.slice(0, 64);
     const created = await M.auth.createUserToken({ name: `collation ${runId}`, key: key.toUpperCase(), userId: ownerId }, ownerId);
 
-    // Write path.
-    const [stored] = await db.select({ key: M.token.key }).from(M.token).where(eq(M.token.id, created.id));
-    expect(stored?.key).toBe(key);
+    // Hashed by Postgres, as the migration did with the keys that existed before it.
+    const [stored] = await db
+      .select({
+        keyHash: M.token.keyHash,
+        migrated: sql<string>`encode(sha256(convert_to(lower(${key.toUpperCase()}), 'UTF8')), 'hex')`,
+      })
+      .from(M.token)
+      .where(eq(M.token.id, created.id));
+    expect(stored?.keyHash).toBe(stored?.migrated);
 
-    // Read path: an upper-case key presented by a client still authenticates.
-    const validated = await M.auth.validateTokenKey(key.toUpperCase());
-    expect(validated?.id).toBe(created.id);
-
-    // The half-fix: without normalising the input, the lookup finds nothing.
-    const exact = await db.select({ id: M.token.id }).from(M.token).where(eq(M.token.key, key.toUpperCase()));
-    expect(exact).toEqual([]);
+    expect((await M.auth.validateTokenKey(key))?.id).toBe(created.id);
+    expect((await M.auth.validateTokenKey(key.toUpperCase()))?.id).toBe(created.id);
+    // Whoever reads the column cannot upload with what they find.
+    expect(await M.auth.validateTokenKey(stored?.keyHash as string)).toBeUndefined();
   });
 });
 

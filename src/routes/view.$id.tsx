@@ -74,6 +74,7 @@ export const Route = createFileRoute('/view/$id')({
             title: loaderData.result.file.title,
             contentType: loaderData.result.file.contentType,
             cdnUrl: loaderData.result.file.cdnUrl,
+            thumbnailUrl: loaderData.result.file.thumbnailUrl,
             viewUrl: loaderData.result.file.shareUrl,
           })
         : []),

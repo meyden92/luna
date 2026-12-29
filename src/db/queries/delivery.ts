@@ -190,6 +190,7 @@ export async function getEmbeddableFile(id: string, handle: AuditHandle = db) {
       url: file.url,
       ownerId: file.ownerId,
       contentType: file.contentType,
+      thumbnailKey: file.thumbnailKey,
       size: file.size,
       ownerName: user.name,
       metadata: {

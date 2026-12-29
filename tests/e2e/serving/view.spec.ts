@@ -1,15 +1,19 @@
 import { readFileSync } from 'node:fs';
 import { expect, type Page } from '@playwright/test';
+import { eq } from 'drizzle-orm';
+import { file } from '../../../src/db/schema/files';
 import { test } from '../fixtures/test';
 import { fixtureUser } from '../fixtures/users';
 import { packGlb } from '../stack/fal-fake/glb';
 import { clickUntil, untilHydrated } from '../utils/hydration';
+import { expectCardPicture, glbPart, THUMBNAILS_TIMEOUT_MS, uploadThroughSheet } from '../utils/model-thumbnails';
 import { expectModelLoaded, expectModelTurns, MODEL_FAILURES } from '../utils/model-viewer';
+import { openCardMenu, openOwnFiles, uniquePrefix, uploadOwnFiles } from '../utils/own-files';
 import { servedFile } from '../utils/served-files';
 import { submitLoginForm } from '../utils/sign-in';
 
 // The public file page, `/view/<id>`, as a visitor and as signed-in users. The data is the gallery user's seeded
-// files (read only, so nothing here uploads or changes anything).
+// files (read only); a test that needs a Thumbnail or changes a file uploads its own as the worker user.
 
 const metaContent = (page: Page, attribute: 'property' | 'name', key: string) =>
   page.locator(`meta[${attribute}="${key}"]`).getAttribute('content');
@@ -336,6 +340,51 @@ test.describe('a private file', () => {
 
     await expect(galleryPage.getByText('PRIVATE LINK', { exact: true })).toBeVisible();
     await expectModelLoaded(galleryPage);
+  });
+});
+
+test.describe('the link preview of a 3D model', () => {
+  test('shows its Thumbnail, and nothing of it once the 3D model is private', async ({ workerPage, page, db }) => {
+    test.setTimeout(THUMBNAILS_TIMEOUT_MS * 2);
+    const prefix = uniquePrefix('link-preview');
+    const title = `${prefix} cube.glb`;
+    await uploadThroughSheet(workerPage, [glbPart(title)]);
+    await expectCardPicture(workerPage, title);
+    const [row] = await db.select().from(file).where(eq(file.title, title));
+
+    await page.goto(`/view/${row!.id}`);
+    const ogImage = (await metaContent(page, 'property', 'og:image'))!;
+    expect(ogImage.endsWith(`/${row!.thumbnailKey}`)).toBe(true);
+    expect(await metaContent(page, 'property', 'og:image:type')).toBe('image/webp');
+    expect(await metaContent(page, 'name', 'twitter:card')).toBe('summary_large_image');
+    expect(await metaContent(page, 'name', 'twitter:image')).toBe(ogImage);
+    const served = await fetchPublicObject(page, ogImage);
+    expect(served.status).toBe(200);
+    expect(served.contentType).toBe('image/webp');
+    expect(served.body.toString('latin1', 8, 12)).toBe('WEBP');
+
+    await openOwnFiles(workerPage, prefix, 1);
+    await openCardMenu(workerPage, title);
+    await workerPage.getByRole('menuitem', { name: 'Make private' }).click();
+    await expect(workerPage.getByText('Made private')).toBeVisible();
+
+    for (const viewer of [page, workerPage]) {
+      const response = await viewer.goto(`/view/${row!.id}`);
+      // Neither the object's address nor the app's address for it, also not in the data sent for hydration.
+      const html = await response!.text();
+      expect(html).not.toContain(row!.thumbnailKey!);
+      expect(html).not.toContain(`${row!.id}?thumbnail`);
+      await expect(viewer.locator('meta[property^="og:"], meta[name^="twitter:"]')).toHaveCount(0);
+    }
+    expect((await fetchPublicObject(page, ogImage)).status).not.toBe(200);
+  });
+
+  test('has no picture while the 3D model has no Thumbnail', async ({ workerRequest, page, corpus }) => {
+    const [cube] = await uploadOwnFiles(workerRequest, uniquePrefix('link-preview'), [corpus.file('cube.glb')]);
+    await page.goto(`/view/${cube!.id}`);
+
+    expect(await metaContent(page, 'property', 'og:title')).toBe(cube!.title);
+    await expect(page.locator('meta[property^="og:image"], meta[name="twitter:image"], meta[name="twitter:card"]')).toHaveCount(0);
   });
 });
 

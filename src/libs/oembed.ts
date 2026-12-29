@@ -9,6 +9,7 @@ export type PublicEmbedFile = {
   contentType: string;
   size: number | null;
   cdnUrl: string;
+  thumbnailUrl: string | null;
   viewUrl: string;
   embedUrl: string;
   ownerName: string | null;
@@ -40,6 +41,7 @@ type PublicFileMetaSource = {
   title: string | null;
   contentType: string;
   cdnUrl: string;
+  thumbnailUrl: string | null;
   viewUrl: string;
   embedUrl?: string;
 };
@@ -92,6 +94,9 @@ export function buildOEmbedResponse(
     response.thumbnail_url = file.cdnUrl;
     if (file.metadata?.width) response.thumbnail_width = file.metadata.width;
     if (file.metadata?.height) response.thumbnail_height = file.metadata.height;
+  } else if (file.thumbnailUrl) {
+    // No width and height: the size of a 3D model's Thumbnail is not stored.
+    response.thumbnail_url = file.thumbnailUrl;
   }
 
   return response;
@@ -114,6 +119,16 @@ export function buildPublicFileMeta(file: PublicFileMetaSource) {
       { property: 'og:image:type', content: file.contentType },
       { name: 'twitter:card', content: 'summary_large_image' },
       { name: 'twitter:image', content: file.cdnUrl },
+    );
+    return meta;
+  }
+
+  if (file.thumbnailUrl) {
+    meta.push(
+      { property: 'og:image', content: file.thumbnailUrl },
+      { property: 'og:image:type', content: 'image/webp' },
+      { name: 'twitter:card', content: 'summary_large_image' },
+      { name: 'twitter:image', content: file.thumbnailUrl },
     );
     return meta;
   }

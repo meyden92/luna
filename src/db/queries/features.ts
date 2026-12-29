@@ -447,6 +447,7 @@ export async function getViewableFile(id: string, handle: AuditHandle = db) {
       title: file.title,
       url: file.url,
       contentType: file.contentType,
+      thumbnailKey: file.thumbnailKey,
       size: file.size,
       tags: file.tags,
       private: file.private,

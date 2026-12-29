@@ -1,5 +1,9 @@
 import { expect } from '@playwright/test';
+import { eq } from 'drizzle-orm';
+import { file } from '../../../src/db/schema/files';
 import { test } from '../fixtures/test';
+import { expectCardPicture, glbPart, THUMBNAILS_TIMEOUT_MS, uploadThroughSheet } from '../utils/model-thumbnails';
+import { uniquePrefix, uploadOwnFiles } from '../utils/own-files';
 import { servedFile } from '../utils/served-files';
 
 // `/api/oembed`: what other sites call to embed a shared file.
@@ -48,6 +52,30 @@ test('a video has no thumbnail', async ({ request, stack, gallery, db }) => {
   const body = await response.json();
   expect(body).toMatchObject({ type: 'rich', title: video.title });
   expect(body.thumbnail_url).toBeUndefined();
+});
+
+test('a 3D model has its Thumbnail as thumbnail_url', async ({ workerPage, request, stack, db }) => {
+  test.setTimeout(THUMBNAILS_TIMEOUT_MS * 2);
+  const title = `${uniquePrefix('oembed')} cube.glb`;
+  await uploadThroughSheet(workerPage, [glbPart(title)]);
+  await expectCardPicture(workerPage, title);
+  const [row] = await db.select().from(file).where(eq(file.title, title));
+
+  const response = await request.get('/api/oembed', { params: { url: `${stack.E2E_BASE_URL}/view/${row!.id}` } });
+
+  expect(response.status()).toBe(200);
+  const body = await response.json();
+  expect(body.thumbnail_url).toBe(`${stack.E2E_CDN_URL}/${row!.thumbnailKey}`);
+  expect(body.thumbnail_width).toBeUndefined();
+  expect(body.thumbnail_height).toBeUndefined();
+});
+
+test('a 3D model without a Thumbnail has no thumbnail_url', async ({ workerRequest, request, stack, corpus }) => {
+  const [cube] = await uploadOwnFiles(workerRequest, uniquePrefix('oembed'), [corpus.file('cube.glb')]);
+  const response = await request.get('/api/oembed', { params: { url: `${stack.E2E_BASE_URL}/view/${cube!.id}` } });
+
+  expect(response.status()).toBe(200);
+  expect((await response.json()).thumbnail_url).toBeUndefined();
 });
 
 test('only JSON is supported: format=xml answers 501', async ({ request, stack, gallery, db }) => {

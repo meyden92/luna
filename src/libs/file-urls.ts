@@ -23,3 +23,8 @@ export function thumbnailUrl(file: LinkedFile & { thumbnailKey: string | null })
   if (!file.thumbnailKey) return fileUrl(file);
   return file.private ? `${ownFileUrl(file.id)}?thumbnail` : getCDNImage(`/${file.thumbnailKey}`);
 }
+
+/** The picture a link preview shows for a public 3D model's Thumbnail; null for every other file, a private one above all. */
+export function linkThumbnailUrl(file: LinkedFile & { contentType: string; thumbnailKey: string | null }): string | null {
+  return !file.private && isModel3d(file.contentType) && file.thumbnailKey ? thumbnailUrl(file) : null;
+}

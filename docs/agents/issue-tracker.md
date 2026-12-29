@@ -2,21 +2,9 @@
 
 Issues and specs for this repo live as GitHub issues, in [`meyden92/luna`](https://github.com/meyden92/luna).
 
-**If the `github-flow:github` skill is available, invoke it before any tracker operation and follow its rules** — it carries the organisation's issue lifecycle, pull-request conventions, and non-interactive `gh` usage, and it overrides the conventions below wherever they disagree. The conventions below are the fallback for when that skill is not installed.
+**Invoke the `meyden-github:github` skill before any tracker operation and follow its rules**: it carries the organisation's issue lifecycle, pull-request conventions, and non-interactive `gh` usage. That skill is required: if it is not available, stop and install the `meyden-github` plugin rather than improvising `gh` calls.
 
-Use the [`gh`](https://cli.github.com/) CLI (2.94+ for sub-issue and dependency flags) for all operations.
-
-## Conventions
-
-- **Create an issue**: `gh issue create --title "..." --body-file <file>`. Always pass title and body explicitly — `gh` prompts interactively when they are missing, which hangs an agent session.
-- **Read an issue**: `gh issue view <number> --comments`. Use `--json <fields>` for machine-readable output.
-- **List issues**: `gh issue list --json number,title,labels,assignees` with appropriate `--label` filters. The default `--limit` is 30 and truncates silently — raise it.
-- **Comment on an issue**: `gh issue comment <number> --body "..."` or `--body-file <file>`.
-- **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`. Comma-separate multiple labels; add and remove combine in one call.
-- **Close**: `gh issue close <number> --comment "<solution>" --reason completed` — the closing comment and the close are one call.
-- **Pull requests**: `gh pr create`, `gh pr view`, `gh pr comment`, etc. Issues and PRs share one number space, so `#42` may be either; `gh issue view` on a PR fails with a hint rather than answering.
-
-Infer the repo from `git remote -v` — `gh` does this automatically when run inside a clone.
+GitHub numbers issues and pull requests in one space, so `#42` may be either; `gh issue view` on a PR fails with a hint rather than answering.
 
 ## This repo's work lifecycle
 
@@ -42,7 +30,7 @@ Create a GitHub issue.
 
 ## When a skill says "fetch the relevant ticket"
 
-Run `gh issue view <number> --comments`.
+Read the issue with its comments through the `meyden-github:github` skill (`meyden-gh issue view <number>`).
 
 ## Epics
 
@@ -54,11 +42,11 @@ Blocking is a separate relation from membership — a native dependency, written
 
 ## Wayfinding operations
 
-The **map** is a single issue with **child** issues as tickets.
+Used by `/meyden-devflow:wayfinder`. The **map** is a single issue with **child** issues as tickets.
 
 - **Map**: a single issue labelled `wayfinder:map`, holding the Notes / Decisions-so-far / Fog body. `gh issue create --label wayfinder:map ...`. Its tickets are its native sub-issues (`gh issue create --parent <map>`).
 - **Child ticket**: a sub-issue of the map, labelled `wayfinder:<type>` (`research`/`prototype`/`interview`/`task`). Once claimed, the ticket is assigned to the driving dev.
-- **Blocking**: GitHub's **native issue dependency** — the canonical, UI-visible representation: `gh issue edit <child> --add-blocked-by <blocker>`. A ticket is unblocked when every blocker is closed.
-- **Frontier query**: the map's open sub-issues without an open blocker or an assignee — `gh issue view <map> --json subIssues`, then check each candidate's `blockedBy` (or search with `is:open is:blocked` to exclude); first in map order wins.
-- **Claim**: `gh issue edit <n> --add-assignee @me` — the session's first write.
-- **Resolve**: `gh issue close <n> --comment "<answer>" --reason completed`, then append a context pointer (gist + link) to the map's Decisions-so-far.
+- **Blocking**: GitHub's **native issue dependency**, the canonical, UI-visible representation: `gh issue edit <child> --add-blocked-by <blocker>`. A ticket is unblocked when every blocker is closed.
+- **Frontier query**: the map's open sub-issues with no assignee and no open blocker, in map order; the first wins. `gh api --paginate repos/{owner}/{repo}/issues/<map>/sub_issues --jq '.[] | select(.state == "open" and (.assignees | length) == 0 and .issue_dependencies_summary.blocked_by == 0) | "#\(.number) \(.title)"'`. `gh issue view <n> --json blockedBy` lists closed blockers too, so count open ones with `.issue_dependencies_summary.blocked_by`.
+- **Claim**: `gh issue edit <n> --add-assignee @me`, the session's first write.
+- **Resolve**: `gh issue comment <n> --body "<answer>"`, then `gh issue close <n> --reason completed` (on an already-closed issue, `gh issue close --comment` drops the comment and still exits 0), then add a context pointer (gist + link) under the map's `## Decisions so far` heading.

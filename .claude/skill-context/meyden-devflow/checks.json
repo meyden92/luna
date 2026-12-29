@@ -1,0 +1,6 @@
+{
+  "checks": [
+    { "name": "lint", "run": ["bunx", "biome", "lint", "--diagnostic-level=warn", "--no-errors-on-unmatched", "{files}"] },
+    { "name": "typecheck", "run": ["bun", "run", "check-types"] }
+  ]
+}

@@ -31,7 +31,7 @@ export const galleryQueryOptions = (filters?: GalleryFilters) =>
 export const useGallery = (filters?: GalleryFilters, enabled = true) => {
   const queryClient = useQueryClient();
 
-  const { data, fetchNextPage, hasNextPage, refetch, isError, isFetching, isFetchingNextPage } = useInfiniteQuery({
+  const { data, fetchNextPage, hasNextPage, refetch, isError, isFetching, isFetchingNextPage, isFetchNextPageError } = useInfiniteQuery({
     ...galleryQueryOptions(filters),
     enabled,
   });
@@ -74,7 +74,18 @@ export const useGallery = (filters?: GalleryFilters, enabled = true) => {
       isError,
       isFetching,
       isFetchingNextPage,
+      isFetchNextPageError,
     }),
-    [filteredFiles, fetchNextPage, hasNextPage, deleteFileFromCache, refetch, isError, isFetching, isFetchingNextPage],
+    [
+      filteredFiles,
+      fetchNextPage,
+      hasNextPage,
+      deleteFileFromCache,
+      refetch,
+      isError,
+      isFetching,
+      isFetchingNextPage,
+      isFetchNextPageError,
+    ],
   );
 };

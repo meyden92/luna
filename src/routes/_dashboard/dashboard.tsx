@@ -129,7 +129,7 @@ function FilesPage() {
   }, []);
 
   const filters = React.useMemo(() => toGalleryFilters({ scope, query, type, analysis, sort }), [scope, query, type, analysis, sort]);
-  const { filteredFiles, fetchNextPage, hasNextPage, isFetching, isFetchingNextPage } = useGallery(filters);
+  const { filteredFiles, fetchNextPage, hasNextPage, isFetching, isFetchingNextPage, isFetchNextPageError } = useGallery(filters);
 
   // A linked file can sit beyond the first page: keep fetching until it has loaded.
   React.useEffect(() => {
@@ -455,8 +455,9 @@ function FilesPage() {
         onRestoreOriginalName={restoreName}
         onAnalyse={(fileId) => analyse([fileId])}
         renameFileId={renameId}
-        onLoadMore={hasNextPage ? fetchNextPage : undefined}
+        onLoadMore={hasNextPage && !isFetching ? fetchNextPage : undefined}
         loadingMore={isFetchingNextPage}
+        loadMoreFailed={isFetchNextPageError}
       />
 
       <ConfirmDeleteDialog

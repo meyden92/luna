@@ -30,9 +30,11 @@ export type PreviewProps = {
   onAnalyse: (fileId: string) => void;
   /** The file whose name field should take focus when it opens, set by the card menu's "Rename". */
   renameFileId: string | null;
-  /** Fetches the gallery's next page; absent when everything has loaded. */
+  /** Fetches the gallery's next page; absent when everything has loaded and while the gallery is fetching. */
   onLoadMore?: () => void;
   loadingMore: boolean;
+  /** The last `onLoadMore` was answered with an error. */
+  loadMoreFailed: boolean;
 };
 
 /** How many neighbours either side are fetched ahead so ← → feel instant. */
@@ -114,6 +116,7 @@ export function Preview({
   renameFileId,
   onLoadMore,
   loadingMore,
+  loadMoreFailed,
 }: PreviewProps) {
   const index = fileId === null ? -1 : files.findIndex((candidate) => candidate.id === fileId);
   const file = index === -1 ? undefined : files[index];
@@ -185,14 +188,14 @@ export function Preview({
     return () => window.removeEventListener('wheel', handleWheel);
   }, [isOpen, previous, next, onNavigate]);
 
-  // Walking towards the end of what has loaded fetches the next page, once per position.
+  // Walking towards the end of what has loaded fetches the next page. A failed fetch is tried once per position; a
+  // cancelled one, which a refetch of the gallery causes, is asked for again.
   useEffect(() => {
-    if (!onLoadMore || loadingMore || index === -1) return;
-    if (index >= files.length - LOAD_MORE_THRESHOLD && lastLoadIndexRef.current < index) {
-      lastLoadIndexRef.current = index;
-      onLoadMore();
-    }
-  }, [onLoadMore, loadingMore, index, files.length]);
+    if (!onLoadMore || index === -1 || index < files.length - LOAD_MORE_THRESHOLD) return;
+    if (loadMoreFailed && index <= lastLoadIndexRef.current) return;
+    lastLoadIndexRef.current = index;
+    onLoadMore();
+  }, [onLoadMore, loadMoreFailed, index, files.length]);
 
   // The stage covers the page; the page behind it must not scroll under it.
   useEffect(() => {

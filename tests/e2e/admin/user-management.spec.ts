@@ -5,7 +5,7 @@ import { test } from '../fixtures/test';
 import { clientIpHeader, type FixtureUser } from '../fixtures/users';
 import { createUserThroughAdmin, signedInDevice, throwawayUser, userIdOf } from '../utils/admin-users';
 import { clickUntil, openAccountMenu, untilHydrated } from '../utils/hydration';
-import { uniquePrefix, uploadOwnFiles } from '../utils/own-files';
+import { openCardMenu, openOwnFiles, uniquePrefix, uploadOwnFiles } from '../utils/own-files';
 import { bucketKeysContaining } from '../utils/uploads';
 
 // Every test creates its own user, so suspending, resetting or deleting one never touches a fixture user.
@@ -195,7 +195,7 @@ test('suspending refuses sign-in and ends the open session; reactivating restore
   expect(await signInStatus(browser, account.username, account.password)).toBe(200);
 });
 
-test('deleting a user removes it from the list, deletes its files and refuses its sign-in', async ({
+test('deleting a user removes it from the list, deletes its files, the recycle bin included, and refuses its sign-in', async ({
   adminPage,
   browser,
   bucket,
@@ -205,8 +205,13 @@ test('deleting a user removes it from the list, deletes its files and refuses it
   const { account, id } = await createAndOpen(adminPage, db, 'delete');
   const device = await signedInDevice(browser, account);
   const prefix = uniquePrefix('delete-me');
-  await uploadOwnFiles(device.request, prefix, [corpus.file('notes.txt')]);
-  expect(await bucketKeysContaining(bucket, id, '')).toHaveLength(1);
+  const [binned] = await uploadOwnFiles(device.request, prefix, [corpus.file('notes.txt'), corpus.file('data.json')]);
+  await openOwnFiles(device, prefix, 2);
+  await openCardMenu(device, binned!.title);
+  await device.getByRole('menuitem', { name: 'Delete' }).click();
+  await device.getByRole('alertdialog', { name: 'Delete this file?' }).getByRole('button', { name: 'Delete' }).click();
+  await expect(device.getByText('File deleted')).toBeVisible();
+  expect(await bucketKeysContaining(bucket, id, '')).toHaveLength(2);
 
   const open = adminPage.getByRole('button', { name: 'Delete User Account' });
   const dialog = adminPage.getByRole('dialog', { name: `Delete ${account.email}` });

@@ -78,6 +78,7 @@ function uploadInput(overrides: Partial<Parameters<typeof createUploadedFile>[0]
     tags: 'web-upload',
     contentType: 'image/png',
     privateUpload: false,
+    quarantined: false,
     hashes: { sha256: SHA256, md5: MD5, phash: null },
     scrubReport: { version: 2 },
     ...overrides,
@@ -105,6 +106,15 @@ describe.skipIf(!hasDatabase)('upload writes', () => {
     expect(stored?.sha256).toBe(SHA256);
     expect(stored?.md5).toBe(MD5);
     expect(stored?.phash).toBe(SHA256);
+  });
+
+  test('an "Only me" upload is private but not quarantined, a rejected one is both', async () => {
+    const onlyMe = await createUploadedFile(uploadInput({ privateUpload: true }), ownerId);
+    const rejected = await createUploadedFile(uploadInput({ quarantined: true }), ownerId);
+    createdFileIds.push(onlyMe.id, rejected.id);
+
+    expect(onlyMe).toMatchObject({ private: true, moderationStatus: 'clear' });
+    expect(rejected).toMatchObject({ private: true, moderationStatus: 'quarantined' });
   });
 
   test('the create is audited and its derived metadata row is not', async () => {

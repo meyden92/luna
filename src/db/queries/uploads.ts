@@ -31,12 +31,10 @@ export type UploadedFileInput = {
   tags: string;
   contentType: string;
   folderId?: string | null;
-  /**
-   * The moderation gate rejected the file. Drives both `private` and
-   * `moderationStatus`, which have to agree — deriving them here keeps that
-   * pairing from drifting between the two routes.
-   */
+  /** The uploader asked for "Only me". */
   privateUpload: boolean;
+  /** The moderation gate rejected the file, which also makes it private. */
+  quarantined: boolean;
   hashes: { sha256: string; md5: string; phash: string | null };
   scrubReport: JsonValue;
   /** Image dimensions, when they could be determined. */
@@ -80,8 +78,8 @@ export async function createUploadedFile(input: UploadedFileInput, userId: strin
         tags: input.tags,
         contentType: input.contentType,
         folderId: input.folderId ?? null,
-        private: input.privateUpload,
-        moderationStatus: input.privateUpload ? 'quarantined' : 'clear',
+        private: input.privateUpload || input.quarantined,
+        moderationStatus: input.quarantined ? 'quarantined' : 'clear',
         scrubReport: input.scrubReport,
         // Hex case is normalised on the write path, not just on the read path.
         // Store a hash upper-case and the denylist gate silently stops matching

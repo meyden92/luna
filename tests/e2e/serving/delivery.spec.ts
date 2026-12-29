@@ -12,6 +12,46 @@ import { servedFile } from '../utils/served-files';
 // Privacy is asserted at the app's routes, never at the bucket.
 
 test.describe('/api/d', () => {
+  test('never runs an uploaded page: HTML and SVG are downloaded, scripts stay off in what is shown', async ({
+    workerPage,
+    workerRequest,
+  }) => {
+    const script = '<script>document.title = "ran"</script>';
+    const uploads = [
+      { name: 'page.html', mimeType: 'text/html', body: `<html><body>${script}</body></html>`, disposition: 'attachment' },
+      {
+        name: 'drawing.svg',
+        mimeType: 'image/svg+xml',
+        body: `<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8">${script}</svg>`,
+        disposition: 'attachment',
+      },
+      { name: 'page.txt', mimeType: 'text/plain', body: `<html>${script}</html>`, disposition: 'inline' },
+    ];
+    await workerPage.goto('/dashboard');
+    for (const { name, mimeType, body, disposition } of uploads) {
+      const upload = await workerRequest.post('/api/upload/web', {
+        multipart: { file: { name, mimeType, buffer: Buffer.from(body) }, filename: `${uniquePrefix('active')} ${name}` },
+      });
+      const { file } = (await upload.json()) as { file: { id: string } };
+
+      const headers = (await workerRequest.get(`/api/d/${file.id}`)).headers();
+      expect(headers['content-disposition'], name).toBe(disposition);
+      expect(headers['content-security-policy'], name).toBe('sandbox');
+      expect(headers['x-content-type-options'], name).toBe('nosniff');
+
+      // An <img> ignores the attachment, so a private SVG still shows on its share page.
+      if (name === 'drawing.svg') {
+        const width = await workerPage.evaluate(async (src) => {
+          const image = new Image();
+          image.src = src;
+          await image.decode();
+          return image.naturalWidth;
+        }, `/api/d/${file.id}`);
+        expect(width).toBe(8);
+      }
+    }
+  });
+
   test('streams a public video whole, with the headers a player needs', async ({ request, gallery, db }) => {
     const video = await servedFile(gallery, db, 'clip.mp4', { private: false });
     const response = await request.get(`/api/d/${video.id}`);

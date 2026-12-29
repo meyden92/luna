@@ -6,6 +6,7 @@ import {
   listSoftDeletedFiles,
   restoreDeletedFiles as queryRestoreDeletedFiles,
 } from '@/db/queries/admin';
+import { republishObjects } from '@/libs/deleted-file-access';
 import { fileS3Key, getS3 } from '@/libs/S3Helper';
 import { permanentlyDeleteFilesSchema, restoreFilesSchema } from '@/schemas/admin/deleted-files-schema';
 import { userIdFromCtx as adminIdFromCtx } from '@/server/middleware/context-helpers';
@@ -21,6 +22,7 @@ export const restoreDeletedFiles = createServerFn({ method: 'POST' })
   .middleware(appMiddleware({ auth: 'admin' }))
   .validator(restoreFilesSchema)
   .handler(async ({ data, context }) => {
+    await republishObjects(await listSoftDeletedFiles(data.fileIds));
     const restored = await queryRestoreDeletedFiles(data.fileIds, adminIdFromCtx(context));
     if (restored.length === 0) throw new Error('No soft-deleted files found with the provided IDs');
 

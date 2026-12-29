@@ -334,6 +334,7 @@ describe.skipIf(!hasDatabase)('audited models: content', () => {
         tags: 'audit-test',
         contentType: 'image/png',
         privateUpload: false,
+        quarantined: false,
         hashes: { sha256: hex(runId, 64), md5: hex(runId, 32), phash: null },
         scrubReport: { version: 2 },
         dimensions: { width: 12, height: 12 },

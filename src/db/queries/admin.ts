@@ -381,14 +381,11 @@ export async function listAdminUserFiles(filters: AdminUserFilesFilters, handle:
 }
 
 /**
- * The storage keys of every live file a user owns — the pre-read for wiping an
- * account's storage, which is not paginated.
+ * The storage keys of every file a user owns, the recycle bin included — the
+ * pre-read for wiping an account's storage, which is not paginated.
  */
-export function listActiveUserFileKeys(ownerId: string, handle: AuditHandle = db) {
-  return handle
-    .select({ id: file.id, url: file.url })
-    .from(file)
-    .where(and(eq(file.ownerId, ownerId), eq(file.isDeleted, false)));
+export function listUserFileKeys(ownerId: string, handle: AuditHandle = db) {
+  return handle.select({ id: file.id, url: file.url }).from(file).where(eq(file.ownerId, ownerId));
 }
 
 /** One file by id, regardless of owner — the admin single-file delete pre-read. */

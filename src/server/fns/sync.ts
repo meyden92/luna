@@ -1,7 +1,8 @@
 import { DeleteObjectsCommand, HeadObjectCommand, ListObjectsV2Command } from '@aws-sdk/client-s3';
 import { createServerFn } from '@tanstack/react-start';
-import { softDeleteFiles } from '@/db/queries/files';
+import { listOwnedActiveFiles, softDeleteFiles } from '@/db/queries/files';
 import { createSyncedFile, listFilesForSync } from '@/db/queries/tasks';
+import { withdrawObjects } from '@/libs/deleted-file-access';
 import { fileS3Key, getS3 } from '@/libs/S3Helper';
 import { deleteDbOnlyFilesSchema, deleteS3OnlyFilesSchema, insertS3OnlyFilesToDbSchema } from '@/schemas/sync-schema';
 import { userIdFromCtx } from '@/server/middleware/context-helpers';
@@ -115,6 +116,7 @@ export const deleteDbOnlyFiles = createServerFn({ method: 'POST' })
   .handler(async ({ data, context }) => {
     if (data.fileIds.length === 0) return { deletedCount: 0 };
     const userId = userIdFromCtx(context);
+    await withdrawObjects(await listOwnedActiveFiles(data.fileIds, userId));
     const deleted = await softDeleteFiles(data.fileIds, userId, userId);
     return { deletedCount: deleted.length };
   });

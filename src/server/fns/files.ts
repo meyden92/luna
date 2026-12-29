@@ -5,6 +5,7 @@ import {
   type GalleryFilters,
   getOwnedFile,
   listGallery,
+  listOwnedActiveFiles,
   moveFilesToFolder,
   softDeleteFiles,
   updateOwnedFile,
@@ -30,6 +31,8 @@ export const deleteFiles = createServerFn({ method: 'POST' })
     const userId = userIdFromCtx(context);
     const fileIds = Array.isArray(data.fileIds) ? data.fileIds : [data.fileIds];
 
+    const { withdrawObjects } = await import('@/libs/deleted-file-access');
+    await withdrawObjects(await listOwnedActiveFiles(fileIds, userId));
     const files = await softDeleteFiles(fileIds, userId, userId);
     if (files.length === 0) throw new Error('No authorized files found for deletion');
     return files;

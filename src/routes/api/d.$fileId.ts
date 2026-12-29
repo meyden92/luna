@@ -1,6 +1,7 @@
 import { GetObjectCommand } from '@aws-sdk/client-s3';
 import { createFileRoute } from '@tanstack/react-router';
 import { getDeliverableFile } from '@/db/queries/delivery';
+import { deliverySecurityHeaders } from '@/libs/delivery-headers';
 import { deliverySessionAllowsFile, verifyDeliverySession } from '@/libs/delivery-session';
 import { recordEgress } from '@/libs/egress/record';
 import { getOptionalAuthenticatedUser } from '@/libs/rbac/guards';
@@ -31,6 +32,7 @@ async function handle(request: Request, fileId: string): Promise<Response> {
   await recordEgress({ ownerId: file.ownerId, bytes: body.byteLength });
 
   const headers = new Headers({
+    ...deliverySecurityHeaders(file.contentType),
     'Content-Type': file.contentType,
     'Content-Length': String(body.byteLength),
     'Accept-Ranges': 'bytes',

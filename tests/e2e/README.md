@@ -110,7 +110,7 @@ Import `test` from `fixtures/test.ts`, not from `@playwright/test`. It provides:
 | `gallery` | The seeded dataset (`GalleryDataset`) |
 | `corpus` | The fixture files: `files`, and the lookups `file`, `byKind`, `edgeCase`, `uploadable` |
 | `bucket` | `{ client, name, privateName }`: an S3 client on the stack's RustFS, the main bucket and the one for private and deleted files |
-| `db` | Drizzle on the stack's Postgres. Reads, backdating `file.created_at`, where a file's objects are and its moderation state (`serving/private-storage.spec.ts`, `admin/storage-tasks.spec.ts`), seeding/backdating form shares (`utils/form-shares.ts`), seeding Generations (`admin/studio/templates.spec.ts`), seeding Studio Categories and Models (`utils/studio.ts`), and Templates (`admin/studio/schema-drift.spec.ts`) |
+| `db` | Drizzle on the stack's Postgres. Reads, backdating `file.created_at`, where a file's objects are and its moderation state (`serving/private-storage.spec.ts`, `admin/storage-tasks.spec.ts`), a file's content type and deletion to make it look stored before a task existed (`admin/storage-tasks.spec.ts`), seeding/backdating form shares (`utils/form-shares.ts`), seeding Generations (`admin/studio/templates.spec.ts`), seeding Studio Categories and Models (`utils/studio.ts`), and Templates (`admin/studio/schema-drift.spec.ts`) |
 | `stack` | The `E2E_*` values (base URL, CDN URL, admin credentials, …) |
 
 - A spec that changes a setting every other spec runs under (the Studio's default Budget, Settings → Storage, Limits, Vault or Assistant) goes into the `instance-wide`

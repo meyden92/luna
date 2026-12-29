@@ -61,6 +61,14 @@ const DEFAULT_TASKS: DefaultTask[] = [
     maxRetries: 0,
   },
   {
+    name: 'detect-3d-models',
+    description: 'Marks the .glb files stored without a type as 3D models',
+    cronExpression: '15 4 * * *',
+    taskFunction: 'detect3dModels',
+    timeout: 3600000,
+    maxRetries: 0,
+  },
+  {
     name: UPDATE_YT_DLP_TASK_NAME,
     description: 'Updates the yt-dlp binary in place so Downloads survive Source changes without a redeploy (ADR 0007)',
     cronExpression: '0 4 * * *',

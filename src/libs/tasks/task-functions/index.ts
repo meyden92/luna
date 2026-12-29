@@ -1,6 +1,7 @@
 import type { TaskFunction, TaskFunctionRegistry } from '@/types/tasks';
 import { pruneAuditLogExecutor } from './audit-log-retention';
 import { createThumbnailsExecutor } from './create-thumbnails';
+import { detect3dModelsExecutor } from './detect-3d-models';
 import { moveFilesToPrivateBucketExecutor } from './move-files-to-private-bucket';
 import { rescanImageDimensionsExecutor } from './rescan-image-dimensions';
 import { pruneFileRenditionsExecutor } from './selected-feature-maintenance';
@@ -18,6 +19,7 @@ const taskFunctionRegistry: TaskFunctionRegistry = {
   pruneAuditLog: pruneAuditLogExecutor,
   rescanImageDimensions: rescanImageDimensionsExecutor,
   createThumbnails: createThumbnailsExecutor,
+  detect3dModels: detect3dModelsExecutor,
   moveFilesToPrivateBucket: moveFilesToPrivateBucketExecutor,
   updateYtDlp: updateYtDlpExecutor,
   expireStudioOutputs: expireStudioOutputsExecutor,

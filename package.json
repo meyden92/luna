@@ -15,7 +15,7 @@
     "db:audit-coverage": "bun scripts/db/audit-coverage.ts",
     "db:seed": "bun scripts/dev/seed.ts",
     "auth:set-credentials": "bun scripts/auth/set-credentials.ts",
-    "lint": "biome lint --diagnostic-level=warn",
+    "lint": "biome lint --diagnostic-level=warn --error-on-warnings",
     "format": "biome check --write",
     "update": "bunx taze major --interactive --install",
     "check-types": "bun run generate:routes && bun run check:css-types && tsc --noEmit --pretty",

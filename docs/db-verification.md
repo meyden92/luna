@@ -30,7 +30,11 @@ unset, so `bun test` still runs for anyone without a database. They import
 `../client` lazily because it opens a connection pool at module load, which a
 static import would do before `skipIf` had a chance to skip anything.
 
-The suite runs against the **development Postgres holding a copy of the real
+CI runs every suite too, against a fresh Postgres it migrates and fills with
+`db:seed` (the `quality` job in `.github/workflows/ci.yml`), so none of them is
+skipped there.
+
+Locally, the suite runs against the **development Postgres holding a copy of the real
 production dataset** (4 users, 4,230 files, 49 snippets, an empty `audit_log` and an empty `task_execution`), not against
 fixtures. Fixtures cannot have the awkward historical values real data carries.
 Each run creates its own rows under a per-run id, tears all of them down in

@@ -107,7 +107,7 @@ const FileCard = React.memo(function FileCard({
 
   return (
     <article
-      // biome-ignore lint/a11y/useSemanticElements: a card is a composite — it holds its own buttons and menu, so it cannot be one.
+      // A card holds its own buttons and menu, so it cannot be a <button>.
       role="button"
       tabIndex={0}
       aria-label={file.title ?? 'Untitled file'}

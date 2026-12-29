@@ -215,7 +215,7 @@ const playwrightEnv: StackEnv = {
   E2E_S3_SECRET_ACCESS_KEY: s3Credentials.secretAccessKey,
   E2E_S3_BUCKET: BUCKET,
   E2E_S3_PRIVATE_BUCKET: PRIVATE_BUCKET,
-  E2E_CDN_URL: `http://host.docker.internal:${s3Port}/${BUCKET}`,
+  E2E_CDN_URL: `http://rustfs:${s3Port}/${BUCKET}`,
   E2E_ADMIN_EMAIL: ADMIN.email,
   E2E_ADMIN_USERNAME: ADMIN.username,
   E2E_ADMIN_PASSWORD: adminPassword,

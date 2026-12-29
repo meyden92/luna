@@ -72,7 +72,8 @@ export function assistantClient(): Anthropic {
  * the call when this UTC month's spend has reached the cap, then books the call
  * from the token counts of its reply. No amount is reserved, so concurrent
  * calls may overshoot the cap by what is in flight. Nothing is booked when the
- * call throws.
+ * call throws, nor for an attempt the SDK retried: Anthropic may still bill one
+ * whose connection dropped mid-response. `maxRetries: 0` in `options` rules that out.
  */
 export async function withAssistantSpend(
   kind: AssistantUsageKind,

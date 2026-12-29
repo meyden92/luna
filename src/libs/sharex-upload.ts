@@ -52,6 +52,8 @@ export async function storeSharexUpload(userId: string, settings: SharexUploadSe
   let uploadBuffer: Uint8Array | Buffer = new Uint8Array(await file.arrayBuffer());
   let uploadFileName = file.name.toString().trim() || 'Untitled';
   let uploadContentType = resolveUploadContentType(file.type || 'application/octet-stream', uploadFileName, uploadBuffer);
+  // The link opens the stored object itself, and a browser reads text without a charset as windows-1252.
+  if (uploadContentType.startsWith('text/') && !uploadContentType.includes('charset=')) uploadContentType += ';charset=utf-8';
 
   if (settings.compressImage && uploadContentType.startsWith('image/')) {
     try {

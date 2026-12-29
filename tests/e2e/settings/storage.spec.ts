@@ -14,7 +14,7 @@ async function usageFigures(page: Page): Promise<{ used: string; quota: string }
   return { used: used!, quota: quota! };
 }
 
-const KINDS = { Images: 'image', Video: 'video', Audio: 'audio' } as const;
+const KINDS = { Images: 'image', Video: 'video', Audio: 'audio', '3D models': 'model3d', Other: 'file' } as const;
 
 test('the gallery user sees the dataset total and the size of each kind', async ({ galleryPage, gallery }) => {
   await galleryPage.goto('/settings/storage');
@@ -23,14 +23,10 @@ test('the gallery user sees the dataset total and the size of each kind', async 
   await expect.poll(async () => (await usageFigures(galleryPage)).used).toBe(formatSize(gallery.totalBytes, { trim: true }));
 
   // The Files screen's own kind of each file (a `.ts` declared as video/mp2t is stored as text).
-  const bytesOf = (kind: string | null) =>
-    gallery.files
-      .filter((f) => (kind ? f.source.kind === kind : !['image', 'video', 'audio'].includes(f.source.kind)))
-      .reduce((sum, f) => sum + f.source.size, 0);
-  for (const [label, prefix] of Object.entries(KINDS)) {
-    await expect(galleryPage.getByText(new RegExp(`^${label}`))).toContainText(formatSize(bytesOf(prefix), { trim: true }));
+  const bytesOf = (kind: string) => gallery.files.filter((f) => f.source.kind === kind).reduce((sum, f) => sum + f.source.size, 0);
+  for (const [label, kind] of Object.entries(KINDS)) {
+    await expect(galleryPage.getByText(new RegExp(`^${label}`))).toContainText(formatSize(bytesOf(kind), { trim: true }));
   }
-  await expect(galleryPage.getByText(/^Other/)).toContainText(formatSize(bytesOf(null), { trim: true }));
 });
 
 test('the largest files are listed biggest first', async ({ galleryPage, gallery }) => {

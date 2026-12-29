@@ -25,7 +25,7 @@ import { readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 /** What the Files screen shows for a file, derived by the app from `mimeType`'s prefix. */
-export type FileKind = 'image' | 'video' | 'audio' | 'file';
+export type FileKind = 'image' | 'video' | 'audio' | 'model3d' | 'file';
 
 /** Why an entry exists beyond being a plain sample. */
 export type EdgeCase =
@@ -186,7 +186,7 @@ const rawEntries: RawEntry[] = [
   { name: 'empty.txt', mimeType: 'text/plain', kind: 'file', size: 0, edgeCase: 'zero-byte', webUpload: 400 },
   { name: 'Ünïcödé 🌙 holiday notes.txt', mimeType: 'text/plain', kind: 'file', size: 75, edgeCase: 'unicode-name', webUpload: 200 },
   { name: 'actually-a-png.txt', mimeType: 'text/plain', kind: 'file', size: 11160, edgeCase: 'mismatched-extension', webUpload: 200 },
-  { name: 'cube.glb', mimeType: 'model/gltf-binary', kind: 'file', size: 1684, webUpload: 200 },
+  { name: 'cube.glb', mimeType: 'model/gltf-binary', kind: 'model3d', size: 1684, webUpload: 200 },
   { name: 'module.wasm', mimeType: 'application/wasm', kind: 'file', size: 8, edgeCase: 'unsupported-type', webUpload: 415 },
 ];
 

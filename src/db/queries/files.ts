@@ -54,7 +54,7 @@ export type GalleryFilters = {
   search?: string;
   startDate?: string;
   endDate?: string;
-  fileType?: 'image' | 'video' | 'audio' | 'file';
+  fileType?: 'image' | 'video' | 'audio' | 'model3d' | 'file';
   fileTypeOperator?: 'is' | 'is not';
   folderId?: string | null;
   privacy?: 'public' | 'private';
@@ -113,10 +113,11 @@ function galleryConditions(ownerId: string, filters: GalleryFilters): (SQL | und
       image: ilike(file.contentType, 'image/%'),
       video: ilike(file.contentType, 'video/%'),
       audio: ilike(file.contentType, 'audio/%'),
+      model3d: ilike(file.contentType, 'model/gltf%'),
     };
     // 'file' is the toolbar's "Documents": none of the recognised media kinds,
     // so it matches the same expression with its polarity inverted.
-    const matcher = fileType === 'file' ? or(byKind.image, byKind.video, byKind.audio) : byKind[fileType];
+    const matcher = fileType === 'file' ? or(...Object.values(byKind)) : byKind[fileType];
     const wantsMatch = fileType === 'file' ? negated : !negated;
     conditions.push(wantsMatch ? matcher : not(matcher as SQL));
   }
@@ -298,16 +299,16 @@ export function findBySha256(sha256: string, handle: AuditHandle = db) {
  * report a floor.
  */
 export async function storageByKind(ownerId: string, handle: AuditHandle = db) {
-  const kind = sql<string>`split_part(${file.contentType}, '/', 1)`;
+  const kind = sql<string>`case when ${file.contentType} ilike 'model/gltf%' then 'model3d' else split_part(${file.contentType}, '/', 1) end`;
   const rows = await handle
     .select({ kind, bytes: sum(file.size) })
     .from(file)
     .where(and(eq(file.ownerId, ownerId), eq(file.isDeleted, false)))
     .groupBy(kind);
 
-  const totals = { image: 0, video: 0, audio: 0, other: 0 };
+  const totals = { image: 0, video: 0, audio: 0, model3d: 0, other: 0 };
   for (const row of rows) {
-    const bucket = row.kind === 'image' || row.kind === 'video' || row.kind === 'audio' ? row.kind : 'other';
+    const bucket = row.kind === 'image' || row.kind === 'video' || row.kind === 'audio' || row.kind === 'model3d' ? row.kind : 'other';
     totals[bucket] += Number(row.bytes ?? 0);
   }
   return totals;

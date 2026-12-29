@@ -9,7 +9,7 @@ export interface GalleryFilters {
   search?: string;
   startDate?: string;
   endDate?: string;
-  fileType?: 'image' | 'video' | 'audio' | 'file';
+  fileType?: 'image' | 'video' | 'audio' | 'model3d' | 'file';
   fileTypeOperator?: 'is' | 'is not';
   folderId?: string | null;
   privacy?: 'public' | 'private';

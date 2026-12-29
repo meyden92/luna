@@ -8,8 +8,8 @@ import type { GalleryFilters, GallerySortField } from '@/libs/query-keys';
  */
 export type FilesScope = '*' | null | (string & {});
 
-/** The toolbar's type filter. "Documents" means none of the other three. */
-export type FilesType = 'all' | 'image' | 'video' | 'audio' | 'file';
+/** The toolbar's type filter. "Documents" means none of the other kinds. */
+export type FilesType = 'all' | 'image' | 'video' | 'audio' | 'model3d' | 'file';
 
 /** The toolbar's Analysis filter: every file, or only the images the Assistant has not analysed. */
 export type FilesAnalysis = 'all' | 'missing';

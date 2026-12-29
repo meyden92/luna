@@ -264,6 +264,6 @@ user for the `/view`, `/embed`, `/bin/<id>` and `/form/<id>` pages.
 describes each one (type, Files-screen kind, size, dimensions, metadata, edge case, whether
 `/api/upload/web` accepts it) and throws on import if the folder and the table disagree.
 Look files up with `corpusFile`, `corpusByKind`, `corpusEdgeCase`, `corpusUploadable`.
-The 3D model, `cube.glb`, has a colour per face; its `kind` is `file`.
+The 3D model, `cube.glb`, has a colour per face; its `kind` is `model3d`.
 `generate-corpus.ts` reproduces every non-image file; the images and `clip.mp4` are
 committed outputs of `prep-images.ts` and `make-video.swift`.

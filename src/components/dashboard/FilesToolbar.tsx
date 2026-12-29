@@ -15,6 +15,7 @@ const TYPE_ITEMS: readonly SegmentedItem<FilesType>[] = [
   { value: 'image', label: 'Images' },
   { value: 'video', label: 'Video' },
   { value: 'audio', label: 'Audio' },
+  { value: 'model3d', label: '3D models' },
   { value: 'file', label: 'Documents' },
 ];
 

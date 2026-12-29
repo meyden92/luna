@@ -68,7 +68,7 @@ export const getStorageUsage = createServerFn({ method: 'GET' })
       totalBytes: number;
       fileCount: number;
       quotaBytes: number;
-      byKind: { image: number; video: number; audio: number; other: number };
+      byKind: { image: number; video: number; audio: number; model3d: number; other: number };
     }> => {
       const userId = userIdFromCtx(context);
       const [{ totalBytes, fileCount }, quotaMiB, byKind] = await Promise.all([

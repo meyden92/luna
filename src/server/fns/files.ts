@@ -127,7 +127,7 @@ const galleryQuerySchema = z.object({
   search: z.string().optional(),
   startDate: z.string().optional(),
   endDate: z.string().optional(),
-  fileType: z.enum(['image', 'video', 'audio', 'file']).optional(),
+  fileType: z.enum(['image', 'video', 'audio', 'model3d', 'file']).optional(),
   fileTypeOperator: z.enum(['is', 'is not']).optional(),
   folderId: z.string().nullish(),
   privacy: z.enum(['public', 'private']).optional(),

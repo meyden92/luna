@@ -25,7 +25,7 @@ async function openScope(page: Page, name: string): Promise<void> {
   await clickUntil(scopeRow(page, name), page.getByRole('heading', { level: 1, name }));
 }
 
-async function chooseType(page: Page, name: 'Images' | 'Video' | 'Audio' | 'Documents'): Promise<void> {
+async function chooseType(page: Page, name: 'Images' | 'Video' | 'Audio' | '3D models' | 'Documents'): Promise<void> {
   const button = page.getByRole('group', { name: 'File type' }).getByRole('button', { name, exact: true });
   await clickUntil(button, page.getByRole('group', { name: 'File type' }).getByRole('button', { name, exact: true, pressed: true }));
 }
@@ -92,12 +92,13 @@ test.describe('Type filter', () => {
     { button: 'Images', kind: 'image' },
     { button: 'Video', kind: 'video' },
     { button: 'Audio', kind: 'audio' },
-    // "Documents" is every file that is not an image, video or audio.
+    { button: '3D models', kind: 'model3d' },
+    // "Documents" is every file of none of the kinds above.
     { button: 'Documents', kind: 'file' },
   ] as const;
 
   for (const { button, kind } of types) {
-    test(`${button} lists only the ${kind === 'file' ? 'non-media' : kind} files`, async ({ galleryPage, gallery }) => {
+    test(`${button} lists only the ${kind === 'file' ? 'remaining' : kind} files`, async ({ galleryPage, gallery }) => {
       const expected = gallery.files.filter((f) => f.source.kind === kind);
       expect(expected.length).toBeGreaterThan(0);
       await openFiles(galleryPage);

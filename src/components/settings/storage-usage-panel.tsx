@@ -4,12 +4,13 @@ import { getStorageUsage } from '@/server/fns/storage';
 import { SettingsPanel } from './settings-panel';
 import styles from './storage-usage-panel.module.css';
 
-type Category = 'image' | 'video' | 'audio' | 'other';
+type Category = 'image' | 'video' | 'audio' | 'model3d' | 'other';
 
 const CATEGORY_LABEL: Record<Category, string> = {
   image: 'Images',
   video: 'Video',
   audio: 'Audio',
+  model3d: '3D models',
   other: 'Other',
 };
 
@@ -17,10 +18,11 @@ const CATEGORY_COLOR: Record<Category, string> = {
   image: 'var(--primary)',
   video: 'var(--folder-blue)',
   audio: 'var(--folder-violet)',
+  model3d: 'var(--folder-pink)',
   other: 'var(--folder-orange)',
 };
 
-const CATEGORIES: Category[] = ['image', 'video', 'audio', 'other'];
+const CATEGORIES: Category[] = ['image', 'video', 'audio', 'model3d', 'other'];
 
 /** The big number, the stacked bar and its legend — one grouped-aggregate query, exact. */
 export function StorageUsagePanel() {

@@ -1,4 +1,5 @@
 import type { InfiniteData, QueryClient } from '@tanstack/react-query';
+import { isModel3d } from '@/libs/model-3d';
 import { type GalleryFilters, queryKeys } from '@/libs/query-keys';
 import type { GalleryFile } from '@/types/project';
 
@@ -48,9 +49,10 @@ function matchesFileType(file: GalleryFile, filters?: GalleryFilters): boolean {
     return true;
   }
 
-  const kind = file.contentType.split('/')[0];
+  const kind = isModel3d(file.contentType) ? 'model3d' : file.contentType.split('/')[0];
   // 'file' is "Documents": none of the recognised media kinds.
-  const typeMatches = filters.fileType === 'file' ? !['image', 'video', 'audio'].includes(kind ?? '') : kind === filters.fileType;
+  const typeMatches =
+    filters.fileType === 'file' ? !['image', 'video', 'audio', 'model3d'].includes(kind ?? '') : kind === filters.fileType;
 
   return filters.fileTypeOperator === 'is not' ? !typeMatches : typeMatches;
 }

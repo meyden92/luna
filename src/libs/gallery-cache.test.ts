@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import type { GalleryFile } from '@/types/project';
-import { deleteGalleryFiles, type GalleryPage, patchGalleryFiles, refreshSearchedGalleries } from './gallery-cache';
-import { queryKeys } from './query-keys';
+import { deleteGalleryFiles, type GalleryPage, insertGalleryFile, patchGalleryFiles, refreshSearchedGalleries } from './gallery-cache';
+import { type GalleryFilters, queryKeys } from './query-keys';
 
 describe('refreshSearchedGalleries', () => {
   test('marks the searched and not-analysed lists and counts stale and leaves the others fresh', () => {
@@ -48,6 +48,32 @@ describe('patchGalleryFiles', () => {
 
     expect(idsIn(queryClient, unanalysedKey)).toEqual(['b']);
     expect(idsIn(queryClient, allKey)).toEqual(['a', 'b']);
+  });
+});
+
+describe('insertGalleryFile', () => {
+  const uploaded = (contentType: string) =>
+    ({ id: 'new', title: 'new', contentType, size: 1, createdAt: new Date() }) as unknown as GalleryFile;
+
+  /** Whether an uploaded file of this type joins a cached list with these filters. */
+  const joins = (contentType: string, filters: GalleryFilters) => {
+    const queryClient = new QueryClient();
+    const key = queryKeys.gallery.list(filters);
+    queryClient.setQueryData(key, { pages: [{ files: [], nextCursor: null }], pageParams: [undefined] });
+    insertGalleryFile(queryClient, uploaded(contentType));
+    return queryClient.getQueryData<{ pages: GalleryPage[] }>(key)?.pages[0]?.files.length === 1;
+  };
+
+  const kinds = ['image', 'video', 'audio', 'model3d', 'file'] as const;
+  test.each([
+    ['image/png', 'image'],
+    ['model/gltf-binary', 'model3d'],
+    ['model/gltf+json', 'model3d'],
+    ['model/stl', 'file'],
+    ['application/pdf', 'file'],
+  ] as const)('an uploaded %s belongs to the "%s" filter alone', (contentType, kind) => {
+    expect(kinds.filter((fileType) => joins(contentType, { fileType }))).toEqual([kind]);
+    expect(kinds.filter((fileType) => !joins(contentType, { fileType, fileTypeOperator: 'is not' }))).toEqual([kind]);
   });
 });
 
